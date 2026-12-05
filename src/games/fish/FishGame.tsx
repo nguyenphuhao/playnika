@@ -5,7 +5,7 @@
 // Màn hình tải làm theo AGENTS.md: thẻ kính, thanh tiến độ, tên bước kèm MB và phần trăm; đứng yên quá STALL_MS hoặc
 // dựng cảnh lỗi thì tự thử lại một lần, vẫn lỗi thì báo kèm tên bước kẹt, chi tiết lỗi và nút "Thử lại".
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useLanguage } from '../../i18n/useLanguage'
 import { loadValue, saveValue } from '../../lib/storage'
 import { FinishScreen } from '../shared/Rewards'
@@ -37,6 +37,69 @@ function FishIcon({ color = '#ff8a3d' }: { color?: string }) {
 }
 
 const stageKey = (id: string) => `fish-stage-${id}`
+
+/** Cần điều khiển vòng tròn góc phải dưới: kéo núm theo ngón tay, báo hướng (x sang phải, y lên trên, độ dài 0…1).
+ *  Thả tay thì núm về giữa và báo (0, 0). Cách điều khiển cũ (chạm, kéo trên biển, phím mũi tên) vẫn dùng được. */
+function Joystick({ onMove, label }: { onMove: (x: number, y: number) => void; label: string }) {
+  const baseRef = useRef<HTMLDivElement>(null)
+  const pointer = useRef<number | null>(null)
+  const [knob, setKnob] = useState({ x: 0, y: 0 })
+  const [active, setActive] = useState(false)
+
+  const update = (e: ReactPointerEvent) => {
+    const base = baseRef.current
+    if (!base) return
+    const r = base.getBoundingClientRect()
+    const max = r.width * 0.32
+    let dx = e.clientX - (r.left + r.width / 2)
+    let dy = e.clientY - (r.top + r.height / 2)
+    const d = Math.hypot(dx, dy)
+    if (d > max) {
+      dx *= max / d
+      dy *= max / d
+    }
+    setKnob({ x: dx, y: dy })
+    const k = Math.min(1, d / max)
+    // Vùng chết nhỏ ở giữa để chạm nhẹ không làm cá trôi.
+    if (k < 0.15) onMove(0, 0)
+    else onMove(dx / max, -dy / max)
+  }
+  const end = (e: ReactPointerEvent) => {
+    if (pointer.current !== e.pointerId) return
+    pointer.current = null
+    setActive(false)
+    setKnob({ x: 0, y: 0 })
+    onMove(0, 0)
+  }
+
+  return (
+    <div
+      ref={baseRef}
+      className="glass fi-stick"
+      role="application"
+      aria-label={label}
+      onPointerDown={(e) => {
+        if (pointer.current !== null) return
+        pointer.current = e.pointerId
+        setActive(true)
+        e.currentTarget.setPointerCapture(e.pointerId)
+        update(e)
+      }}
+      onPointerMove={(e) => {
+        if (pointer.current === e.pointerId) update(e)
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
+    >
+      <span className="fi-stick-arrow up" aria-hidden="true" />
+      <span className="fi-stick-arrow down" aria-hidden="true" />
+      <span className="fi-stick-arrow left" aria-hidden="true" />
+      <span className="fi-stick-arrow right" aria-hidden="true" />
+      <span className={`fi-stick-knob${active ? ' on' : ''}`} style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }} />
+    </div>
+  )
+}
 
 export function FishGame({ id, onExit }: GameProps) {
   const session = useSession(id)
@@ -302,6 +365,10 @@ export function FishGame({ id, onExit }: GameProps) {
             {num}
           </div>
         </div>
+      )}
+
+      {!loading && !failed && !lost && !cleared && !session.finished && (
+        <Joystick label={t.fish.stick} onMove={(x, y) => sceneRef.current?.setStick(x, y)} />
       )}
 
       {cleared && !session.finished && (

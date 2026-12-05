@@ -77,6 +77,8 @@ export type FishHandle = {
   startStage: (stage: number) => void
   /** Phần trên màn hình bị thanh nút che (px), để cá không bơi dưới thanh nút. */
   setInsets: (top: number, bottom: number) => void
+  /** Cần điều khiển vòng tròn: hướng đẩy (x sang phải, y lên trên), độ dài 0…1; (0, 0) khi thả tay. */
+  setStick: (x: number, y: number) => void
   destroy: () => void
   /** Cho kiểm thử: vị trí trên màn hình (px CSS) của cá bé và các cá khác. */
   /** Cho kiểm thử: ép miệng cá bé há (0…1), null để trả lại bình thường. */
@@ -748,6 +750,8 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     eater = null
     lostTime = 0
     lostSent = false
+    stick.x = 0
+    stick.y = 0
     for (const f of npcs) disposeFish(f)
     npcs.length = 0
     for (const l of labels) {
@@ -827,6 +831,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     dragging = false
   }
   const keys = new Set<string>()
+  const stick = { x: 0, y: 0 }
   const onKey = (e: KeyboardEvent) => {
     if (!e.key.startsWith('Arrow')) return
     e.preventDefault()
@@ -883,6 +888,9 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
         const kx = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)
         const ky = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0)
         target.set(p.root.position.x + kx * 3, p.root.position.y + ky * 3, 0)
+      } else if (stick.x !== 0 || stick.y !== 0) {
+        // Cần điều khiển: đẩy càng xa tâm, cá bơi càng nhanh.
+        target.set(p.root.position.x + stick.x * 4, p.root.position.y + stick.y * 4, 0)
       }
       if (cleared) {
         clearTime += dt
@@ -1030,6 +1038,12 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
 
   return {
     startStage,
+    setStick(x, y) {
+      stick.x = x
+      stick.y = y
+      // Thả cần: cá dừng lại tại chỗ, không bơi tiếp tới điểm đích cũ.
+      if (x === 0 && y === 0 && !eater && !cleared) target.copyFrom(player.root.position)
+    },
     setInsets(top, bottom) {
       insetTop = top
       insetBottom = bottom
