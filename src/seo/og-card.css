@@ -118,6 +118,13 @@
   border-radius: 48px;
 }
 
+.og-art-wide .og-cover {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
 .og-art-wide svg {
   width: 100%;
   height: 100%;

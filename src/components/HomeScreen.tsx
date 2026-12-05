@@ -2,6 +2,7 @@ import { useLanguage } from '../i18n/useLanguage'
 import { GAMES, type GameId } from '../games/registry'
 import { trophyCount } from '../games/shared/session'
 import { BOOKS } from '../stories/books'
+import { FILMS } from '../stories/films'
 import { STORY_DATA } from '../stories/data'
 import { endingsBadge } from '../stories/endings'
 import { HenryCarCover } from '../stories/henry-car/Cover'
@@ -79,6 +80,15 @@ export function HomeScreen({
                 <span className="story-card-title">{b.title}</span>
               </button>
             ))}
+          {/* Phim hoạt hình 3D không lời: hiện ở cả hai ngôn ngữ. */}
+          {FILMS.map((f) => (
+            <button key={f.id} type="button" className="story-card" style={{ background: f.color }} onClick={() => onOpenStory(f.id)}>
+              <span className="story-cover">
+                <img src={f.cover} alt="" loading="lazy" />
+              </span>
+              <span className="story-card-title">{f.title[lang]}</span>
+            </button>
+          ))}
         </div>
       ) : (
         <div className="game-grid" role="tabpanel">

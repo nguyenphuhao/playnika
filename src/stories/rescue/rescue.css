@@ -1,0 +1,162 @@
+/* Truyện hoạt hình 3D "Máy Bay Container giải cứu thành phố": cảnh phủ kín màn hình (khung .game-screen.immersive).
+   Nút ⏸/▶, thanh tiến độ, nút xem lại là kính mờ (.glass, theo AGENTS.md) ở mép dưới; chỗ trống không chặn ngón tay. */
+.rs-film {
+  position: absolute;
+  inset: 0;
+  background: #9fcdf2;
+}
+
+.rs-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+}
+
+.rs-loading {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(320px, calc(100% - 48px));
+  padding: 20px 22px 18px;
+  border-radius: 24px;
+  text-align: center;
+}
+
+.rs-loading-icon {
+  font-size: 2.6rem;
+  line-height: 1;
+  animation: rs-fly 1.4s ease-in-out infinite;
+}
+
+@keyframes rs-fly {
+  0%,
+  100% {
+    transform: translate(-10px, 0) rotate(-6deg);
+  }
+  50% {
+    transform: translate(10px, -10px) rotate(6deg);
+  }
+}
+
+.rs-loading-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.rs-bar {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 22%);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 30%);
+  overflow: hidden;
+}
+
+.rs-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ffd54f, #ff9800);
+  transition: width 0.3s ease-out;
+}
+
+.rs-loading-step {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+
+.rs-retry {
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow);
+  font-size: 1.3rem;
+  white-space: nowrap;
+}
+
+.rs-error {
+  font-size: 0.7rem;
+  font-weight: 500;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
+/* Hàng điều khiển ở mép dưới. */
+.rs-controls {
+  position: absolute;
+  z-index: 4;
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.rs-btn {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  font-size: 1.5rem;
+  line-height: 1;
+  pointer-events: auto;
+}
+
+.rs-progress {
+  flex: 1 1 auto;
+  max-width: 420px;
+  height: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.rs-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ffd54f, #ff9800);
+  transition: width 0.25s linear;
+}
+
+/* Xem hết: nút xem lại to ở giữa. */
+.rs-replay {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 50%;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 3.6rem;
+  line-height: 1;
+  animation: rs-pop 0.5s ease-out;
+}
+
+@keyframes rs-pop {
+  from {
+    transform: translate(-50%, -50%) scale(0.3);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rs-loading-icon,
+  .rs-replay {
+    animation: none;
+  }
+}
