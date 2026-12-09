@@ -1,6 +1,6 @@
 // Trò "Cá lớn cá bé": bé kéo ngón tay cho cá bơi dưới biển (3D), ăn được cá mang số NHỎ HƠN HOẶC BẰNG số của mình;
-// đụng cá số lớn hơn thì bị ăn mất (thua), chơi lại màn đó. Ăn đủ thì cá lớn thêm, số tăng; ăn đủ NEED con thì qua màn. 5 màn,
-// qua màn 5 thì được cúp. Màn đang chơi lưu trên máy, mở lại trò thì chơi tiếp màn đó.
+// đụng cá số lớn hơn thì bị ăn mất (thua), chơi lại màn đó. Ăn đủ thì cá lớn thêm, số tăng; ăn đủ 10, 20, 30, 40, 50 con
+// (màn 1…5) thì qua màn. Mỗi màn có 2 loại cá lạ siêu to (cá mập, cá voi…) bơi ngang qua, phải né. Qua màn 5 thì được cúp. Màn đang chơi lưu trên máy, mở lại trò thì chơi tiếp màn đó.
 // Cảnh 3D (Babylon.js) chỉ tải khi mở trò (FishScene.ts); mô hình, ảnh tải song song với code (fishAssets.ts).
 // Màn hình tải làm theo AGENTS.md: thẻ kính, thanh tiến độ, tên bước kèm MB và phần trăm; đứng yên quá STALL_MS hoặc
 // dựng cảnh lỗi thì tự thử lại một lần, vẫn lỗi thì báo kèm tên bước kẹt, chi tiết lỗi và nút "Thử lại".
