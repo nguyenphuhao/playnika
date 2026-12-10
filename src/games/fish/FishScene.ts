@@ -7,8 +7,8 @@
 // Cách chơi: bé chạm và kéo ngón tay (hoặc rê chuột, bấm phím mũi tên), cá của bé bơi theo. Trên mỗi con cá có một
 // con số; cá của bé chỉ ăn được cá có số NHỎ HƠN số của mình. Cá càng to số càng lớn. Ăn được thì hiện phép so sánh
 // màu xanh (ví dụ "5 > 3"); đụng cá có số lớn hơn hoặc bằng thì bị đẩy ra, hiện "5 < 7" hoặc "5 = 5" màu cam (không
-// bị thua, không mất điểm). Ăn đủ NEED[màn] con (10, 20, 30, 40, 50) thì qua màn; trong màn cá của bé lớn thêm GROWS[màn]
-// lần, mỗi lần số tăng 1. Từ màn 2, cá lớn ở gần sẽ bơi lại phía cá của bé (đuổi nhẹ).
+// bị thua, không mất điểm). Mỗi con ăn được thì số của cá bé tăng 1 và cá bé to dần. Ăn đủ NEED[màn] con (10, 20, 30, 40,
+// 50) thì qua màn. Cá khác mang số gần số của cá bé; cỡ cá tính theo hiệu số so với cá bé lúc cá đó xuất hiện. Từ màn 2, cá lớn ở gần sẽ bơi lại phía cá của bé (đuổi nhẹ).
 //
 // Cá lạ siêu to (cá mập, cá mập búa, cá voi sát thủ, cá voi; mô hình dựng bằng scripts/blender/sea_giants.py): mỗi màn có
 // 2 loại, thay phiên nhau bơi ngang qua màn hình theo làn của cá bé lúc đó. Trước khi tới có dấu "!" nhấp nháy ở mép màn hình
@@ -45,25 +45,22 @@ import { registerBuiltInLoaders } from '@babylonjs/loaders/dynamic'
 // Các phần Babylon cần nạp trước (side effect) khi import từng file.
 import '@babylonjs/core/Particles/particleSystemComponent'
 import '@babylonjs/core/Animations/animatable'
-import { sfxAlarm, sfxBump, sfxChime, sfxPop, sfxPowerUp } from '../../audio/sfx'
+import { sfxAlarm, sfxBump, sfxChime, sfxPop } from '../../audio/sfx'
 
 export const STAGE_COUNT = 5
 /** Số con cần ăn để qua từng màn. */
 export const NEED = [10, 20, 30, 40, 50]
-/** Số lần cá bé lớn thêm (số tăng 1) trong từng màn, chia đều theo số con đã ăn. */
-const GROWS = [2, 3, 3, 4, 4]
-/** Số của cá bé lúc bắt đầu từng màn. */
+/** Số của cá bé lúc bắt đầu từng màn (ăn một con thì tăng 1). */
 const START = [2, 3, 4, 5, 6]
-/** Ăn chừng này con thì lớn thêm. */
-const growEvery = (stage: number) => Math.ceil(NEED[stage] / (GROWS[stage] + 1))
 
-/** Cá lạ siêu to. len: chiều dài (đơn vị cảnh, ở màn hình ngang); thick: nửa bề cao thân so với chiều dài (để tính va chạm);
+/** Cá lạ siêu to. add: số của cá lạ lớn hơn số của cá bé lúc nó tới chừng này;
+ * len: chiều dài (đơn vị cảnh, ở màn hình ngang); thick: nửa bề cao thân so với chiều dài (để tính va chạm);
  * top: chỗ đặt số trên lưng so với chiều dài; speed: tốc độ bơi. */
 const GIANTS = {
-  shark: { file: 'assets/sea/shark.glb', n: 20, len: 9, thick: 0.11, top: 0.2, speed: 4.2 },
-  hammer: { file: 'assets/sea/hammer.glb', n: 30, len: 9.5, thick: 0.1, top: 0.2, speed: 4 },
-  orca: { file: 'assets/sea/orca.glb', n: 40, len: 11, thick: 0.13, top: 0.24, speed: 3.8 },
-  whale: { file: 'assets/sea/whale.glb', n: 50, len: 14, thick: 0.15, top: 0.2, speed: 3.2 },
+  shark: { file: 'assets/sea/shark.glb', add: 10, len: 9, thick: 0.11, top: 0.2, speed: 4.2 },
+  hammer: { file: 'assets/sea/hammer.glb', add: 15, len: 9.5, thick: 0.1, top: 0.2, speed: 4 },
+  orca: { file: 'assets/sea/orca.glb', add: 20, len: 11, thick: 0.13, top: 0.24, speed: 3.8 },
+  whale: { file: 'assets/sea/whale.glb', add: 30, len: 14, thick: 0.15, top: 0.2, speed: 3.2 },
 } as const
 type GiantKind = keyof typeof GIANTS
 /** Hai loại cá lạ của từng màn. */
@@ -96,8 +93,8 @@ const HUE_SHIFTS = [0, 0.08, 0.17, 0.33, 0.5, 0.62, 0.75, 0.88]
 
 export type FishEvent =
   | { type: 'progress'; eaten: number; need: number }
-  /** Số của cá bé vừa đổi (đầu màn, hoặc lớn thêm). */
-  | { type: 'number'; n: number }
+  /** Số của cá bé vừa đổi (đầu màn: hint, hoặc vừa ăn một con). */
+  | { type: 'number'; n: number; hint?: boolean }
   | { type: 'stageClear'; stage: number }
   /** Cá của bé bị cá số lớn hơn ăn mất: thua, chơi lại màn này. */
   | { type: 'lost'; stage: number; mine: number; big: number }
@@ -135,6 +132,8 @@ const HALF_SHORT = 9.5
 const MAX_SPEED = 10
 
 const lenOf = (n: number) => 1.2 + n * 0.4
+/** Cỡ cá khác so với cá bé theo hiệu số (số lớn hơn thì to hơn). */
+const relSize = (diff: number) => Math.max(0.45, Math.min(1.6, 1 + diff * 0.13))
 /** Cá hề của bé thân mảnh hơn cá khác: phóng thêm cho cùng số thì trông cùng cỡ. */
 const PLAYER_SCALE = 1.15
 /** Cá quay đầu hơi về phía máy quay (nhìn 3/4) để thấy rõ đuôi vẫy khi bơi. */
@@ -632,7 +631,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     badge.isPickable = false
     paintBadge(badgeTex, n, mine, !!giant)
 
-    const len = giant ? giantLen(giant) : lenOf(n) * (mine ? PLAYER_SCALE : 1)
+    const len = giant ? giantLen(giant) : mine ? baseLen() * PLAYER_SCALE : baseLen() * relSize(n - player.n)
     root.scaling.setAll(len)
     const f: Fish = {
       root,
@@ -800,6 +799,8 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
   let spawnTimer = 0
   let time = 0
   const npcs: Fish[] = []
+  /** Cỡ chuẩn lúc này (cá bé chưa phóng): to dần theo số con đã ăn, cuối màn gấp 1,8 lần đầu màn. */
+  const baseLen = () => lenOf(START[stage]) * (1 + (0.8 * eaten) / NEED[stage])
   let player = makeFish(clown, START[0], true, 0)
   /** Cá lạ đang bơi qua (mỗi lúc chỉ một con), dấu "!" báo trước, đếm giờ tới lượt sau, lượt sau là loại nào (0/1). */
   let giant: Giant | null = null
@@ -832,7 +833,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     }
     f.root.position.set(x, y, 0)
     f.baseY = y
-    f.speed = rand(1.7, 2.9) * (1.15 - n * 0.04)
+    f.speed = rand(1.7, 2.9) * (1 - (n - p) * 0.04)
     f.vel.set(f.dir * f.speed, 0, 0)
     f.yaw = yawFor(faceRight.get(model)!, f.dir)
     f.turn.rotation.y = f.yaw
@@ -863,7 +864,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     giantTimer = GIANT_FIRST
     giantTurn = 0
     disposeFish(player)
-    player = makeFish(clown, START[s] + Math.min(GROWS[s], Math.floor(eaten / growEvery(s))), true, 0)
+    player = makeFish(clown, START[s] + eaten, true, 0)
     player.root.position.set(0, 0, 0)
     player.root.scaling.setAll(player.len * 0.2)
     player.shownLen = player.len * 0.2
@@ -871,7 +872,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     paintBack(s)
     for (let i = 0; i < targetCount() - 1; i++) spawn(true)
     spawnTimer = 1
-    onEvent({ type: 'number', n: player.n })
+    onEvent({ type: 'number', n: player.n, hint: true })
     onEvent({ type: 'progress', eaten, need: NEED[s] })
   }
 
@@ -895,11 +896,11 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
       clearTime = 0
       sfxChime()
       onEvent({ type: 'stageClear', stage })
-    } else if (eaten % growEvery(stage) === 0) {
+    } else {
+      // Ăn một con: số tăng 1, cá bé to thêm một chút.
       player.n += 1
-      player.len = lenOf(player.n) * PLAYER_SCALE
+      player.len = baseLen() * PLAYER_SCALE
       paintBadge(player.badgeTex, player.n, true)
-      window.setTimeout(() => sfxPowerUp(), 250)
       onEvent({ type: 'number', n: player.n })
     }
   }
@@ -987,7 +988,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
         warnSign.setEnabled(false)
       } else if (warn.t >= WARN_TIME) {
         const k = warn.kind
-        const f = makeFish(giantModel.get(k)!, GIANTS[k].n, false, 0, k)
+        const f = makeFish(giantModel.get(k)!, player.n + GIANTS[k].add, false, 0, k)
         f.dir = warn.dir
         f.yaw = yawFor(faceRight.get(giantModel.get(k)!)!, f.dir)
         f.turn.rotation.y = f.yaw
