@@ -1,7 +1,8 @@
 // Trò "Cá lớn cá bé": bé kéo ngón tay cho cá bơi dưới biển (3D), ăn được cá mang số NHỎ HƠN HOẶC BẰNG số của mình;
-// đụng cá số lớn hơn thì bị ăn mất: trừ PENALTY con đã ăn rồi chơi tiếp màn đó. Ăn đủ thì cá lớn thêm, số tăng; ăn đủ 10, 20, 30, 40, 50 con
-// (màn 1…5) thì qua màn. Mỗi màn có 2 loại cá lạ siêu to (cá mập, cá voi…) bơi ngang qua, phải né. Qua màn 5 thì được cúp.
-// Màn đang chơi và số con đã ăn trong màn lưu trên máy: mở lại trò thì chơi tiếp đúng chỗ đó. Màn đang chơi lưu trên máy, mở lại trò thì chơi tiếp màn đó.
+// đụng cá số lớn hơn thì bị ăn mất: trừ PENALTY con đã ăn (số của cá bé cũng giảm PENALTY) rồi chơi tiếp màn đó.
+// Ăn một con thì số tăng 1, cá to dần; ăn đủ 10, 20, 30, 40, 50 con (màn 1…5) thì qua màn. Mỗi màn có 2 loại cá lạ siêu to
+// (cá mập, cá voi…) bơi ngang qua, phải né. Qua màn 5 thì được cúp.
+// Màn đang chơi và số con đã ăn trong màn lưu trên máy: mở lại trò thì chơi tiếp đúng chỗ đó.
 // Cảnh 3D (Babylon.js) chỉ tải khi mở trò (FishScene.ts); mô hình, ảnh tải song song với code (fishAssets.ts).
 // Màn hình tải làm theo AGENTS.md: thẻ kính, thanh tiến độ, tên bước kèm MB và phần trăm; đứng yên quá STALL_MS hoặc
 // dựng cảnh lỗi thì tự thử lại một lần, vẫn lỗi thì báo kèm tên bước kẹt, chi tiết lỗi và nút "Thử lại".
@@ -152,9 +153,12 @@ export function FishGame({ id, onExit }: GameProps) {
         break
       case 'number':
         setNum(e.n)
-        setHint((h) => ({ n: e.n, key: (h?.key ?? 0) + 1 }))
-        window.clearTimeout(hintTimer.current)
-        hintTimer.current = window.setTimeout(() => setHint(null), 3500)
+        // Câu nhắc chỉ hiện đầu màn (số tăng sau mỗi con ăn được, nhắc mãi thì rối).
+        if (e.hint) {
+          setHint((h) => ({ n: e.n, key: (h?.key ?? 0) + 1 }))
+          window.clearTimeout(hintTimer.current)
+          hintTimer.current = window.setTimeout(() => setHint(null), 3500)
+        }
         break
       case 'lost': {
         // Trừ PENALTY con đã ăn và lưu ngay (bé đóng trò lúc này thì lần sau cũng chơi tiếp từ đó).
