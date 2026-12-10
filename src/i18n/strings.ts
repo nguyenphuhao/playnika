@@ -293,6 +293,7 @@ export const strings = {
     fish: {
       hint: 'Ăn cá có số nhỏ hơn hoặc bằng {n}!',
       lost: 'Ôi! Cá số {big} lớn hơn nên ăn mất cá số {mine} rồi.',
+      lostFish: 'Mất {n} con cá đã ăn',
       playAgain: 'Chơi lại',
       yourNumber: 'Số của bé: {n}',
       loading: 'Đang xuống biển…',
@@ -893,6 +894,7 @@ export const strings = {
     fish: {
       hint: 'Eat fish with numbers smaller than or equal to {n}!',
       lost: 'Oh no! Fish {big} is bigger, so it ate fish {mine}.',
+      lostFish: 'Lost {n} of the fish you ate',
       playAgain: 'Play again',
       yourNumber: 'Your number: {n}',
       loading: 'Diving into the sea…',

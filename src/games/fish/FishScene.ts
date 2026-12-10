@@ -7,8 +7,12 @@
 // Cách chơi: bé chạm và kéo ngón tay (hoặc rê chuột, bấm phím mũi tên), cá của bé bơi theo. Trên mỗi con cá có một
 // con số; cá của bé chỉ ăn được cá có số NHỎ HƠN số của mình. Cá càng to số càng lớn. Ăn được thì hiện phép so sánh
 // màu xanh (ví dụ "5 > 3"); đụng cá có số lớn hơn hoặc bằng thì bị đẩy ra, hiện "5 < 7" hoặc "5 = 5" màu cam (không
-// bị thua, không mất điểm). Cứ ăn GROW_EVERY con thì cá của bé lớn thêm, số tăng 1. Ăn đủ NEED con thì qua màn.
-// Từ màn 2, cá lớn ở gần sẽ bơi lại phía cá của bé (đuổi nhẹ).
+// bị thua, không mất điểm). Ăn đủ NEED[màn] con (10, 20, 30, 40, 50) thì qua màn; trong màn cá của bé lớn thêm GROWS[màn]
+// lần, mỗi lần số tăng 1. Từ màn 2, cá lớn ở gần sẽ bơi lại phía cá của bé (đuổi nhẹ).
+//
+// Cá lạ siêu to (cá mập, cá mập búa, cá voi sát thủ, cá voi; mô hình dựng bằng scripts/blender/sea_giants.py): mỗi màn có
+// 2 loại, thay phiên nhau bơi ngang qua màn hình theo làn của cá bé lúc đó. Trước khi tới có dấu "!" nhấp nháy ở mép màn hình
+// và tiếng còi. Số của cá lạ rất lớn: đụng là bị ăn, phải né. Cá nhỏ trên đường bơi cũng bị cá lạ đớp mất.
 //
 // Mô hình cá, đá của Quaternius (CC0), ảnh cát của Poly Haven (CC0), xem LICENSE.txt trong từng thư mục tài nguyên.
 
@@ -41,15 +45,40 @@ import { registerBuiltInLoaders } from '@babylonjs/loaders/dynamic'
 // Các phần Babylon cần nạp trước (side effect) khi import từng file.
 import '@babylonjs/core/Particles/particleSystemComponent'
 import '@babylonjs/core/Animations/animatable'
-import { sfxBump, sfxChime, sfxPop, sfxPowerUp } from '../../audio/sfx'
+import { sfxAlarm, sfxBump, sfxChime, sfxPop, sfxPowerUp } from '../../audio/sfx'
 
 export const STAGE_COUNT = 5
-/** Số con cần ăn để qua một màn. */
-export const NEED = 9
-/** Ăn chừng này con thì lớn thêm, số tăng 1. */
-const GROW_EVERY = 3
-/** Số của cá bé lúc bắt đầu từng màn (cuối màn được thêm 2). */
+/** Số con cần ăn để qua từng màn. */
+export const NEED = [10, 20, 30, 40, 50]
+/** Số lần cá bé lớn thêm (số tăng 1) trong từng màn, chia đều theo số con đã ăn. */
+const GROWS = [2, 3, 3, 4, 4]
+/** Số của cá bé lúc bắt đầu từng màn. */
 const START = [2, 3, 4, 5, 6]
+/** Ăn chừng này con thì lớn thêm. */
+const growEvery = (stage: number) => Math.ceil(NEED[stage] / (GROWS[stage] + 1))
+
+/** Cá lạ siêu to. len: chiều dài (đơn vị cảnh, ở màn hình ngang); thick: nửa bề cao thân so với chiều dài (để tính va chạm);
+ * top: chỗ đặt số trên lưng so với chiều dài; speed: tốc độ bơi. */
+const GIANTS = {
+  shark: { file: 'assets/sea/shark.glb', n: 20, len: 9, thick: 0.11, top: 0.2, speed: 4.2 },
+  hammer: { file: 'assets/sea/hammer.glb', n: 30, len: 9.5, thick: 0.1, top: 0.2, speed: 4 },
+  orca: { file: 'assets/sea/orca.glb', n: 40, len: 11, thick: 0.13, top: 0.24, speed: 3.8 },
+  whale: { file: 'assets/sea/whale.glb', n: 50, len: 14, thick: 0.15, top: 0.2, speed: 3.2 },
+} as const
+type GiantKind = keyof typeof GIANTS
+/** Hai loại cá lạ của từng màn. */
+const STAGE_GIANTS: [GiantKind, GiantKind][] = [
+  ['shark', 'hammer'],
+  ['shark', 'orca'],
+  ['hammer', 'whale'],
+  ['orca', 'whale'],
+  ['shark', 'whale'],
+]
+/** Cá lạ đầu tiên tới sau chừng này giây, các lần sau cách nhau GIANT_GAP giây (tính từ lúc con trước bơi khỏi màn hình). */
+const GIANT_FIRST = 10
+const GIANT_GAP: [number, number] = [9, 15]
+/** Dấu "!" báo trước bao lâu (giây). */
+const WARN_TIME = 2.2
 /** Mức đuổi của cá lớn từng màn (0: không đuổi). */
 const CHASE = [0, 0.5, 0.8, 1, 1.2]
 
@@ -74,14 +103,22 @@ export type FishEvent =
   | { type: 'lost'; stage: number; mine: number; big: number }
 
 export type FishHandle = {
-  startStage: (stage: number) => void
+  /** Bắt đầu màn `stage`, chơi tiếp từ `eaten` con đã ăn (cá bé to sẵn theo số con đó). */
+  startStage: (stage: number, eaten?: number) => void
   /** Phần trên màn hình bị thanh nút che (px), để cá không bơi dưới thanh nút. */
   setInsets: (top: number, bottom: number) => void
   destroy: () => void
   /** Cho kiểm thử: vị trí trên màn hình (px CSS) của cá bé và các cá khác. */
   /** Cho kiểm thử: ép miệng cá bé há (0…1), null để trả lại bình thường. */
   debugMouth: (open: number | null) => void
-  debugState: () => { player: { x: number; y: number; n: number }; fish: { x: number; y: number; n: number; dir: number }[] }
+  /** Cho kiểm thử: gọi cá lạ tới ngay. */
+  debugGiant: () => void
+  debugState: () => {
+    player: { x: number; y: number; n: number }
+    fish: { x: number; y: number; n: number; dir: number }[]
+    giant: { kind: GiantKind; x: number; y: number } | null
+    warn: boolean
+  }
 }
 
 export type FishSceneOptions = {
@@ -144,7 +181,15 @@ type Fish = {
   /** Miệng đang há: 0 (ngậm) … 1 (há to). */
   mouth: number
   alive: boolean
+  /** Con cá đang nuốt con này (cá lạ đớp cá nhỏ); null là cá bé ăn. */
+  by: Fish | null
+  /** Chỗ đặt số trên lưng so với chiều dài. */
+  top: number
+  /** Cá lạ siêu to. */
+  big: boolean
 }
+
+type Giant = { fish: Fish; kind: GiantKind; thick: number }
 
 type Label = { mesh: Mesh; tex: DynamicTexture; life: number }
 
@@ -215,6 +260,9 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
       maxY: halfH - m - insetTop * unitPerPx(),
     }
   }
+
+  /** Chiều dài cá lạ: màn hình dọc (hẹp) thì nhỏ lại cho vừa. */
+  const giantLen = (k: GiantKind) => GIANTS[k].len * Math.min(1, (2 * halfW) / 26)
 
   const backdrop = CreatePlane('backdrop', { size: 1 }, scene)
   const BACK_Z = 90
@@ -347,10 +395,14 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
   const loadModel = (path: string) => LoadAssetContainerAsync(fileUrl(path), scene, { pluginExtension: '.glb' })
   // Cá của bé: cá hề hoạt hình dựng riêng cho trò, có xương hàm dưới (Jaw) để há miệng nuốt (xem public/assets/sea/LICENSE.txt).
   // Cá khác: hai dáng cá tròn mình cùng kiểu (fish-tall, fish-plump), đổi sắc độ màu lúc tạo để đàn cá nhiều màu.
-  const [fish1, fish2, rock1, rock2, rock3, clown] = await Promise.all([
+  // Cá lạ siêu to: dựng bằng scripts/blender/sea_giants.py.
+  const giantKinds = Object.keys(GIANTS) as GiantKind[]
+  const [fish1, fish2, rock1, rock2, rock3, clown, ...giantModels] = await Promise.all([
     ...['sea/fish-tall', 'sea/fish-plump', 'quaternius/rock1', 'quaternius/rock2', 'quaternius/rock3'].map((f) => loadModel(`assets/${f}.glb`)),
     loadModel('assets/sea/clownfish.glb'),
+    ...giantKinds.map((k) => loadModel(GIANTS[k].file)),
   ])
+  const giantModel = new Map(giantKinds.map((k, i) => [k, giantModels[i]]))
   opts.onStage?.('scene')
 
   // Đá rải trên đáy (xa gần khác nhau, sương nước làm mờ đá xa).
@@ -506,15 +558,15 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
   // ---------- Cá ----------
 
   /** Số trên lưng cá: vòng tròn trắng, viền màu, chữ số đậm. */
-  const paintBadge = (tex: DynamicTexture, n: number, mine: boolean) => {
+  const paintBadge = (tex: DynamicTexture, n: number, mine: boolean, danger = false) => {
     const ctx = tex.getContext() as unknown as CanvasRenderingContext2D
     ctx.clearRect(0, 0, 128, 128)
     ctx.beginPath()
     ctx.arc(64, 64, 54, 0, Math.PI * 2)
     ctx.fillStyle = mine ? '#ffd54f' : '#ffffff'
     ctx.fill()
-    ctx.lineWidth = 9
-    ctx.strokeStyle = mine ? '#ff6f00' : '#1e3a5f'
+    ctx.lineWidth = danger ? 12 : 9
+    ctx.strokeStyle = mine ? '#ff6f00' : danger ? '#d32f2f' : '#1e3a5f'
     ctx.stroke()
     ctx.fillStyle = mine ? '#4e2600' : '#14233a'
     ctx.font = `900 ${n >= 10 ? 62 : 76}px ${font}`
@@ -527,7 +579,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
   /** Hướng mô hình: quay quanh trục y bao nhiêu thì đầu cá hướng sang phải (+x). Tính lúc nạp mô hình. */
   const faceRight = new Map<AssetContainer, number>()
 
-  const makeFish = (container: AssetContainer, n: number, mine: boolean, hue: number): Fish => {
+  const makeFish = (container: AssetContainer, n: number, mine: boolean, hue: number, giant?: GiantKind): Fish => {
     const root = new TransformNode('fish', scene)
     const tilt = new TransformNode('fishTilt', scene)
     tilt.parent = root
@@ -576,9 +628,9 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     badge.material = bm
     badge.renderingGroupId = 1
     badge.isPickable = false
-    paintBadge(badgeTex, n, mine)
+    paintBadge(badgeTex, n, mine, !!giant)
 
-    const len = lenOf(n) * (mine ? PLAYER_SCALE : 1)
+    const len = giant ? giantLen(giant) : lenOf(n) * (mine ? PLAYER_SCALE : 1)
     root.scaling.setAll(len)
     const f: Fish = {
       root,
@@ -605,6 +657,9 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
       jawRest,
       mouth: 0,
       alive: true,
+      by: null,
+      top: giant ? GIANTS[giant].top : 0.28,
+      big: !!giant,
     }
     turn.rotation.y = f.yaw
     return f
@@ -619,9 +674,12 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
 
   /** Đặt số trên lưng cá theo vị trí, cỡ cá. Số luôn đủ to để bé đọc. */
   const placeBadge = (f: Fish) => {
-    const size = Math.max(1.25, f.shownLen * 0.42)
+    const size = Math.min(2.4, Math.max(1.25, f.shownLen * 0.42))
     f.badge.scaling.setAll(size)
-    f.badge.position.set(f.root.position.x, f.root.position.y + f.shownLen * 0.28 + size * 0.45, -0.5)
+    let y = f.root.position.y + f.shownLen * f.top + size * 0.45
+    // Cá lạ bơi sát mép trên: hạ số xuống cho khỏi khuất.
+    if (f.big) y = Math.min(y, bounds().maxY - size * 0.3)
+    f.badge.position.set(f.root.position.x, y, -0.5)
   }
 
   /** Góc quay quanh trục y để cá nhìn 3/4 về phía máy quay, đầu hướng sang phải (dir 1) hoặc trái (dir -1). */
@@ -688,6 +746,40 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     labels.push({ mesh, tex, life: 0 })
   }
 
+  // ---------- Dấu "!" báo cá lạ sắp tới ----------
+
+  const warnTex = new DynamicTexture('warnTex', { width: 128, height: 128 }, scene, false)
+  {
+    const ctx = warnTex.getContext() as unknown as CanvasRenderingContext2D
+    ctx.clearRect(0, 0, 128, 128)
+    ctx.beginPath()
+    ctx.arc(64, 64, 54, 0, Math.PI * 2)
+    ctx.fillStyle = '#e53935'
+    ctx.fill()
+    ctx.lineWidth = 9
+    ctx.strokeStyle = '#ffffff'
+    ctx.stroke()
+    ctx.fillStyle = '#fff'
+    ctx.font = `900 84px ${font}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('!', 64, 70)
+    warnTex.hasAlpha = true
+    warnTex.update()
+  }
+  const warnSign = CreatePlane('warnSign', { size: 1 }, scene)
+  {
+    const m = new StandardMaterial('warnMat', scene)
+    m.disableLighting = true
+    m.emissiveTexture = warnTex
+    m.opacityTexture = warnTex
+    m.fogEnabled = false
+    warnSign.material = m
+  }
+  warnSign.renderingGroupId = 1
+  warnSign.isPickable = false
+  warnSign.setEnabled(false)
+
   // ---------- Trạng thái màn chơi ----------
 
   let stage = 0
@@ -707,6 +799,11 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
   let time = 0
   const npcs: Fish[] = []
   let player = makeFish(clown, START[0], true, 0)
+  /** Cá lạ đang bơi qua (mỗi lúc chỉ một con), dấu "!" báo trước, đếm giờ tới lượt sau, lượt sau là loại nào (0/1). */
+  let giant: Giant | null = null
+  let warn: { kind: GiantKind; dir: 1 | -1; y: number; t: number } | null = null
+  let giantTimer = GIANT_FIRST
+  let giantTurn = 0
   const target = new Vector3(0, 0, 0)
 
   const targetCount = () => Math.round(Math.max(6, Math.min(10, (halfW * halfH) / 14)))
@@ -718,7 +815,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     let n: number
     // Cá ăn được: số nhỏ hơn, thỉnh thoảng bằng số của bé. Cá nguy hiểm: số lớn hơn.
     if (small) n = Math.random() < 0.2 ? p : randInt(Math.max(1, p - 4), p - 1)
-    else n = randInt(p + 1, Math.max(p + 1, Math.min(10, p + 4)))
+    else n = randInt(p + 1, p + 4)
     const model = Math.random() < 0.5 ? fish1 : fish2
     const f = makeFish(model, n, false, HUE_SHIFTS[randInt(0, HUE_SHIFTS.length - 1)])
     const b = bounds()
@@ -741,9 +838,9 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     npcs.push(f)
   }
 
-  const startStage = (s: number) => {
+  const startStage = (s: number, eaten0 = 0) => {
     stage = s
-    eaten = 0
+    eaten = Math.max(0, Math.min(NEED[s] - 1, Math.floor(eaten0)))
     cleared = false
     eater = null
     lostTime = 0
@@ -755,8 +852,14 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
       l.tex.dispose()
     }
     labels.length = 0
+    if (giant) disposeFish(giant.fish)
+    giant = null
+    warn = null
+    warnSign.setEnabled(false)
+    giantTimer = GIANT_FIRST
+    giantTurn = 0
     disposeFish(player)
-    player = makeFish(clown, START[s], true, 0)
+    player = makeFish(clown, START[s] + Math.min(GROWS[s], Math.floor(eaten / growEvery(s))), true, 0)
     player.root.position.set(0, 0, 0)
     player.root.scaling.setAll(player.len * 0.2)
     player.shownLen = player.len * 0.2
@@ -765,7 +868,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     for (let i = 0; i < targetCount() - 1; i++) spawn(true)
     spawnTimer = 1
     onEvent({ type: 'number', n: player.n })
-    onEvent({ type: 'progress', eaten: 0, need: NEED })
+    onEvent({ type: 'progress', eaten, need: NEED[s] })
   }
 
   /** Con cá bay tới miệng: ngậm miệng nuốt, má phồng, bọt bung ra. */
@@ -782,13 +885,13 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     f.tumble = (Math.random() < 0.5 ? -1 : 1) * rand(8, 14)
     eaten++
     showLabel(`${player.n} ${player.n === f.n ? '=' : '>'} ${f.n}`, true, new Vector3(player.root.position.x, player.root.position.y + player.len * 0.5 + 2, 0))
-    onEvent({ type: 'progress', eaten, need: NEED })
-    if (eaten >= NEED) {
+    onEvent({ type: 'progress', eaten, need: NEED[stage] })
+    if (eaten >= NEED[stage]) {
       cleared = true
       clearTime = 0
       sfxChime()
       onEvent({ type: 'stageClear', stage })
-    } else if (eaten % GROW_EVERY === 0) {
+    } else if (eaten % growEvery(stage) === 0) {
       player.n += 1
       player.len = lenOf(player.n) * PLAYER_SCALE
       paintBadge(player.badgeTex, player.n, true)
@@ -839,6 +942,91 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
   canvas.addEventListener('pointercancel', onUp)
   window.addEventListener('keydown', onKey)
   window.addEventListener('keyup', onKey)
+
+  // ---------- Cá lạ ----------
+
+  /** Có chạm thân cá lạ không: thân coi như hình bầu dục dài theo chiều bơi. `front`: chỉ tính nửa phía đầu. */
+  const hitsGiant = (g: Giant, pos: Vector3, r: number, front = false) => {
+    const f = g.fish
+    const dx = pos.x - f.root.position.x
+    const dy = pos.y - f.root.position.y
+    if (front && dx * f.dir < 0) return false
+    const a = f.len * 0.46 + r
+    const h = f.len * g.thick + r
+    return (dx / a) ** 2 + (dy / h) ** 2 < 1
+  }
+
+  const updateGiant = (dt: number, b: ReturnType<typeof bounds>) => {
+    const p = player
+    // Tới lượt: hiện dấu "!" ở mép màn hình phía cá lạ sẽ bơi vào, theo làn của cá bé (lúc đầu bám theo, sau đứng yên).
+    if (!giant && !warn && !cleared && !eater) {
+      giantTimer -= dt
+      if (giantTimer <= 0) {
+        warn = { kind: STAGE_GIANTS[stage][giantTurn % 2], dir: Math.random() < 0.5 ? 1 : -1, y: p.root.position.y, t: 0 }
+        warnSign.setEnabled(true)
+        sfxAlarm()
+      }
+    }
+    if (warn) {
+      warn.t += dt
+      if (warn.t < WARN_TIME * 0.6) warn.y += (p.root.position.y - warn.y) * (1 - Math.exp(-dt * 3))
+      // Thân cá lạ nằm trọn trong màn hình.
+      const half = giantLen(warn.kind) * GIANTS[warn.kind].thick
+      warn.y = Math.max(b.minY + half * 0.6, Math.min(b.maxY - half, warn.y))
+      const size = 1.6 + 0.25 * Math.sin(warn.t * 14)
+      warnSign.scaling.setAll(size)
+      warnSign.position.set(warn.dir > 0 ? b.minX + 1.2 : b.maxX - 1.2, warn.y, -1)
+      warnSign.visibility = Math.sin(warn.t * 9) > -0.3 ? 1 : 0.35
+      if (cleared || eater) {
+        warn = null
+        warnSign.setEnabled(false)
+      } else if (warn.t >= WARN_TIME) {
+        const k = warn.kind
+        const f = makeFish(giantModel.get(k)!, GIANTS[k].n, false, 0, k)
+        f.dir = warn.dir
+        f.yaw = yawFor(faceRight.get(giantModel.get(k)!)!, f.dir)
+        f.turn.rotation.y = f.yaw
+        f.speed = GIANTS[k].speed * (f.len / GIANTS[k].len)
+        f.baseY = warn.y
+        f.root.position.set(f.dir > 0 ? -halfW - f.len * 0.6 : halfW + f.len * 0.6, warn.y, 0)
+        placeBadge(f)
+        giant = { fish: f, kind: k, thick: GIANTS[k].thick }
+        giantTurn++
+        warn = null
+        warnSign.setEnabled(false)
+      }
+    }
+    if (!giant) return
+    const g = giant
+    const f = g.fish
+    if (f === eater) f.speed = Math.max(0, f.speed - dt * 8)
+    else if (cleared) f.speed = Math.min(12, f.speed + dt * 4)
+    const prevY = f.root.position.y
+    f.root.position.x += f.dir * f.speed * dt
+    f.root.position.y = f.baseY + Math.sin(time * 0.7 + f.phase) * 0.35
+    f.vel.set(f.dir * f.speed, dt > 0 ? (f.root.position.y - prevY) / dt : 0, 0)
+    swimWiggle(f, 0.35, dt)
+    if (f.anim) f.anim.speedRatio = 0.9
+    placeBadge(f)
+    // Cá nhỏ trên đường bơi bị cá lạ đớp mất.
+    for (const n of npcs) {
+      if (!n.alive || n.eaten > 0) continue
+      if (hitsGiant(g, n.root.position, n.len * 0.2, true)) {
+        n.eaten = 0.0001
+        n.by = f
+        n.from.copyFrom(n.root.position)
+        n.tumble = (Math.random() < 0.5 ? -1 : 1) * rand(8, 14)
+      }
+    }
+    // Chạm cá bé: bị ăn.
+    if (!cleared && !eater && hitsGiant(g, p.root.position, p.shownLen * 0.15)) lose(f)
+    // Bơi khỏi màn hình thì hẹn lượt sau.
+    if ((f.dir > 0 && f.root.position.x > halfW + f.len * 0.7) || (f.dir < 0 && f.root.position.x < -halfW - f.len * 0.7)) {
+      disposeFish(f)
+      giant = null
+      giantTimer = rand(GIANT_GAP[0], GIANT_GAP[1])
+    }
+  }
 
   // ---------- Mỗi khung hình ----------
 
@@ -914,7 +1102,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
       trail.emitRate = speed01 > 0.3 ? 40 * speed01 : 0
       // Há miệng khi có con ăn được ở ngay trước mặt hoặc đang bay vào miệng; ngậm lại một chút lúc nuốt.
       chomp = Math.max(0, chomp - dt)
-      let wantOpen = npcs.some((f) => f.alive && f.eaten > 0)
+      let wantOpen = npcs.some((f) => f.alive && f.eaten > 0 && !f.by)
       if (!wantOpen && !cleared) {
         const m = mouthOf(p)
         for (const f of npcs) {
@@ -941,7 +1129,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
         f.eaten += dt / FLY_TIME
         const t = Math.min(1, f.eaten)
         const e = t * t * (3 - 2 * t)
-        const to = mouthOf(p)
+        const to = mouthOf(f.by ?? p)
         const mid = f.from.add(to).scale(0.5)
         mid.y += 1 + Vector3.Distance(f.from, to) * 0.35
         const a = (1 - e) * (1 - e)
@@ -955,7 +1143,8 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
         placeBadge(f)
         if (t >= 1) {
           disposeFish(f)
-          swallow()
+          if (f.by) popBubbles(to, 10)
+          else swallow()
         }
         continue
       }
@@ -997,6 +1186,8 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
       }
     }
     for (let i = npcs.length - 1; i >= 0; i--) if (!npcs[i].alive) npcs.splice(i, 1)
+
+    updateGiant(dt, b)
 
     // Sinh thêm cá.
     if (!cleared && !eater) {
@@ -1050,11 +1241,16 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     debugMouth(open) {
       forceMouth = open
     },
+    debugGiant() {
+      if (!giant && !warn) giantTimer = 0
+    },
     debugState() {
       const s = toScreen(player.root.position)
       return {
-        player: { x: s.x, y: s.y, n: player.n, },
+        player: { x: s.x, y: s.y, n: player.n },
         fish: npcs.filter((f) => f.alive && f.eaten === 0).map((f) => ({ ...toScreen(f.root.position), n: f.n, dir: f.dir })),
+        giant: giant ? { kind: giant.kind, ...toScreen(giant.fish.root.position) } : null,
+        warn: !!warn,
       }
     },
   }
