@@ -103,7 +103,8 @@ export type FishEvent =
   | { type: 'lost'; stage: number; mine: number; big: number }
 
 export type FishHandle = {
-  startStage: (stage: number) => void
+  /** Bắt đầu màn `stage`, chơi tiếp từ `eaten` con đã ăn (cá bé to sẵn theo số con đó). */
+  startStage: (stage: number, eaten?: number) => void
   /** Phần trên màn hình bị thanh nút che (px), để cá không bơi dưới thanh nút. */
   setInsets: (top: number, bottom: number) => void
   destroy: () => void
@@ -837,9 +838,9 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     npcs.push(f)
   }
 
-  const startStage = (s: number) => {
+  const startStage = (s: number, eaten0 = 0) => {
     stage = s
-    eaten = 0
+    eaten = Math.max(0, Math.min(NEED[s] - 1, Math.floor(eaten0)))
     cleared = false
     eater = null
     lostTime = 0
@@ -858,7 +859,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     giantTimer = GIANT_FIRST
     giantTurn = 0
     disposeFish(player)
-    player = makeFish(clown, START[s], true, 0)
+    player = makeFish(clown, START[s] + Math.min(GROWS[s], Math.floor(eaten / growEvery(s))), true, 0)
     player.root.position.set(0, 0, 0)
     player.root.scaling.setAll(player.len * 0.2)
     player.shownLen = player.len * 0.2
@@ -867,7 +868,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     for (let i = 0; i < targetCount() - 1; i++) spawn(true)
     spawnTimer = 1
     onEvent({ type: 'number', n: player.n })
-    onEvent({ type: 'progress', eaten: 0, need: NEED[s] })
+    onEvent({ type: 'progress', eaten, need: NEED[s] })
   }
 
   /** Con cá bay tới miệng: ngậm miệng nuốt, má phồng, bọt bung ra. */
