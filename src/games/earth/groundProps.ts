@@ -395,66 +395,81 @@ export type Creature = { root: THREE.Object3D; update: (dt: number, time: number
 const flat = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.95, ...extra })
 
-/** Voi ma mút: thân lông nâu, ngà cong, vòi. Dài khoảng 1 (nhân scale). Mặt hướng +z. */
+/** Voi ma mút kiểu đồ chơi: thân tròn lông xù nâu đỏ, đầu to, mắt to có chấm sáng, ngà cong, vòi đung đưa.
+ *  Dài khoảng 1 (nhân scale). Mặt hướng +z. */
 export function makeMammoth(): Creature {
   const root = new THREE.Group()
-  const fur = flat(0x5a3a22)
-  const furDark = flat(0x432a18)
-  const ivory = flat(0xeae0c8)
-  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 1), fur)
-  body.scale.set(0.78, 0.72, 1)
-  body.position.set(0, 0.92, 0)
-  root.add(body)
-  const hump = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), fur)
-  hump.position.set(0, 1.28, 0.22)
-  root.add(hump)
-  const head = new THREE.Group()
-  head.position.set(0, 1.1, 0.5)
-  root.add(head)
-  const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), furDark)
-  skull.scale.set(0.9, 1.05, 0.9)
-  skull.position.set(0, 0.08, 0.06)
-  head.add(skull)
-  const trunkCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0, 0.22),
-    new THREE.Vector3(0, -0.3, 0.34),
-    new THREE.Vector3(0, -0.62, 0.36),
-    new THREE.Vector3(0, -0.82, 0.3),
-  ])
-  const trunk = new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 8, 0.08, 6), furDark)
-  head.add(trunk)
-  for (const s of [-1, 1]) {
-    const tusk = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(s * 0.12, -0.08, 0.24),
-      new THREE.Vector3(s * 0.2, -0.38, 0.5),
-      new THREE.Vector3(s * 0.32, -0.26, 0.78),
-      new THREE.Vector3(s * 0.2, 0.0, 0.84),
-    ])
-    head.add(new THREE.Mesh(new THREE.TubeGeometry(tusk, 10, 0.035, 5), ivory))
-    const ear = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 0), furDark)
-    ear.position.set(s * 0.26, 0.08, -0.02)
-    head.add(ear)
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), flat(0x111111))
-    eye.position.set(s * 0.17, 0.12, 0.26)
-    head.add(eye)
+  const soft = (color: number, rough = 0.9) => new THREE.MeshStandardMaterial({ color, roughness: rough })
+  const fur = soft(0x9a5a32)
+  const furLight = soft(0xb8743f)
+  const furDark = soft(0x6e3d22)
+  const ivory = soft(0xfff6e0, 0.35)
+  const white = soft(0xffffff, 0.3)
+  const ink = soft(0x1a1418, 0.25)
+  const pink = soft(0xff8f9a, 0.7)
+  const ball = new THREE.SphereGeometry(1, 20, 14)
+  const add = (parent: THREE.Object3D, m: THREE.Material, pos: [number, number, number], sc: [number, number, number] | number, g: THREE.BufferGeometry = ball) => {
+    const mesh = new THREE.Mesh(g, m)
+    mesh.position.set(...pos)
+    if (typeof sc === 'number') mesh.scale.setScalar(sc)
+    else mesh.scale.set(...sc)
+    parent.add(mesh)
+    return mesh
   }
+  const bodyG = new THREE.Group()
+  bodyG.position.y = 0.92
+  root.add(bodyG)
+  add(bodyG, fur, [0, 0, 0], [0.42, 0.4, 0.52])
+  add(bodyG, furLight, [0, 0.24, 0.08], [0.34, 0.24, 0.4])
+  // Lông xù rủ xuống quanh bụng.
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2
+    add(bodyG, i % 2 ? fur : furDark, [Math.cos(a) * 0.36, -0.24, Math.sin(a) * 0.44], [0.13, 0.2, 0.13])
+  }
+  const head = new THREE.Group()
+  head.position.set(0, 1.18, 0.5)
+  root.add(head)
+  add(head, furLight, [0, 0, 0], [0.34, 0.34, 0.3])
+  add(head, fur, [0, 0.26, -0.06], [0.2, 0.14, 0.18])
+  for (const s of [-1, 1]) {
+    add(head, furDark, [s * 0.32, -0.02, -0.08], [0.08, 0.2, 0.17])
+    add(head, white, [s * 0.13, 0.08, 0.25], [0.085, 0.095, 0.05])
+    add(head, ink, [s * 0.135, 0.07, 0.29], [0.052, 0.062, 0.03])
+    add(head, white, [s * 0.135 + 0.02, 0.1, 0.315], 0.016)
+    add(head, pink, [s * 0.21, -0.07, 0.22], [0.05, 0.03, 0.02])
+    const tusk = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(s * 0.12, -0.14, 0.2),
+      new THREE.Vector3(s * 0.2, -0.36, 0.4),
+      new THREE.Vector3(s * 0.26, -0.28, 0.64),
+      new THREE.Vector3(s * 0.16, -0.06, 0.74),
+    ])
+    head.add(new THREE.Mesh(new THREE.TubeGeometry(tusk, 14, 0.045, 8), ivory))
+  }
+  const trunkCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -0.06, 0.24),
+    new THREE.Vector3(0, -0.32, 0.34),
+    new THREE.Vector3(0, -0.6, 0.34),
+    new THREE.Vector3(0, -0.76, 0.42),
+  ])
+  const trunk = new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 14, 0.1, 10), furLight)
+  head.add(trunk)
   const legs: THREE.Object3D[] = []
+  const legG = new THREE.CylinderGeometry(0.13, 0.14, 0.62, 12)
   for (const [x, z] of [
-    [-0.22, 0.32],
-    [0.22, 0.32],
+    [-0.22, 0.3],
+    [0.22, 0.3],
     [-0.22, -0.3],
     [0.22, -0.3],
   ]) {
     const hip = new THREE.Group()
-    hip.position.set(x, 0.8, z)
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.8, 6), fur)
-    leg.position.y = -0.4
-    hip.add(leg)
+    hip.position.set(x, 0.66, z)
+    add(hip, fur, [0, -0.33, 0], 1, legG)
+    add(hip, furDark, [0, -0.64, 0.03], [0.15, 0.06, 0.16])
     root.add(hip)
     legs.push(hip)
   }
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.04, 0.35, 4), furDark)
-  tail.position.set(0, 0.9, -0.5)
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.04, 0.35, 6), furDark)
+  tail.position.set(0, 0.9, -0.55)
   tail.rotation.x = 0.4
   root.add(tail)
   root.traverse((o) => {
@@ -467,9 +482,10 @@ export function makeMammoth(): Creature {
       phase += dt * 3.2 * moving
       legs.forEach((l, i) => (l.rotation.x = Math.sin(phase + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.35 * moving))
       head.rotation.x = Math.sin(time * 0.7) * 0.06 + (1 - moving) * 0.12
-      trunk.rotation.x = Math.sin(time * 1.3) * 0.15
+      trunk.rotation.x = Math.sin(time * 1.3) * 0.18
+      trunk.rotation.z = Math.sin(time * 0.9) * 0.1
       tail.rotation.z = Math.sin(time * 2.1) * 0.3
-      body.position.y = 0.92 + Math.abs(Math.sin(phase)) * 0.02 * moving
+      bodyG.position.y = 0.92 + Math.abs(Math.sin(phase)) * 0.02 * moving
     },
   }
 }

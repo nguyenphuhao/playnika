@@ -1,0 +1,9 @@
+Truyện hoạt hình 3D "Máy Bay Container giải cứu thành phố" (src/stories/rescue/).
+
+- cover.jpg: ảnh chụp từ chính cảnh 3D của truyện (vẽ bằng code trong repo này).
+
+Truyện dùng lại tài nguyên đã có trong repo, không thêm file mới:
+- Nhà: Kenney City Kit (Suburban), CC0, ở public/assets/demo-playcanvas/suburban/ (xem public/assets/demo-playcanvas/LICENSE-kenney-city-kit-suburban.txt).
+- Cây: Quaternius, CC0, ở public/assets/quaternius/ (xem LICENSE.txt ở đó).
+- Ánh sáng trời: public/assets/bowling/sky.env (tạo từ ảnh HDR Poly Haven, CC0; xem LICENSE.txt ở đó).
+Nhân vật, nhà ga, chợ, cầu, kho, núi, sông và mọi tiếng động đều vẽ, tổng hợp bằng code.

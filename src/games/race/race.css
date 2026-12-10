@@ -739,6 +739,46 @@
   }
 }
 
+/* Màn dọc (điện thoại): thẻ câu hỏi gọn một hàng, nằm chỗ thanh đường đua (ẩn thanh lúc có câu hỏi), để không che
+   đoạn đường phía trước và các cổng. */
+@media (max-aspect-ratio: 4/5) {
+  .rc-question {
+    top: calc(var(--rc-top) + 50px);
+    /* Vị trí left: 50% làm thẻ chỉ rộng được nửa màn hình: cho rộng theo nội dung. */
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 2px 10px;
+    padding: 6px 14px;
+    border-radius: 20px;
+  }
+
+  .rc-q-visual {
+    min-height: 0;
+  }
+
+  .rc-swatch {
+    width: 36px;
+    height: 36px;
+    border-width: 3px;
+  }
+
+  .rc-apples {
+    font-size: 1.5rem;
+  }
+
+  .rc-q-text {
+    font-size: 0.95rem;
+    text-align: left;
+  }
+
+  .rc-game:has(.rc-question) .rc-track {
+    visibility: hidden;
+  }
+}
+
 /* Màn rộng: hàng thẻ nằm trong thanh trên (giữa tên trò và nút chia sẻ / nhạc). */
 @media (min-width: 1100px) {
   .rc-hud {

@@ -39,6 +39,10 @@ if (location.hash === '#demo-r3f') {
 } else if (import.meta.env.DEV && location.hash === '#glyphs') {
   // Bản dev: /#glyphs xem trước nét viết của mọi chữ và số.
   import('./games/writing/GlyphPreview').then(({ GlyphPreview }) => root.render(<GlyphPreview />))
+} else if (import.meta.env.DEV && location.hash.startsWith('#og=')) {
+  // Bản dev: /#og=games/<id> hoặc /#og=stories/<id> hiện ảnh chia sẻ 1200×630 (scripts/og-images.mjs chụp lại).
+  const path = location.hash.slice(4)
+  import('./seo/OgCard').then(({ OgCard }) => root.render(<OgCard path={path} />))
 } else if (import.meta.env.DEV && preview) {
   // Bản dev: /#art=<storyId> mở trang xem trước hình vẽ của truyện.
   import('./stories/ArtPreview').then(({ ArtPreview }) => root.render(<ArtPreview id={preview[1]} />))

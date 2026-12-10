@@ -23,6 +23,12 @@ Landing page (`/`, `src/landing/`), danh sách trò (`/play`, `HomeScreen`) và 
 - Font: Grandstander (tiêu đề), Be Vietnam Pro (thân chữ), tự lưu trong `public/fonts/` (chỉ bộ latin và vietnamese), không tải từ Google Fonts lúc chạy.
 - Màn chơi vẫn theo mục kính mờ ở trên; màu ô từng trò lấy từ `color` trong `src/games/registry.tsx`.
 
+## SEO và ảnh chia sẻ
+
+- Lúc build, `vite.config.ts` tạo HTML riêng cho từng trang (tiêu đề, mô tả, Open Graph, Twitter, dữ liệu schema.org), `sitemap.xml` (kèm ảnh) và `robots.txt`. Nội dung lấy từ `src/seo/pages.ts`.
+- Mỗi trò, mỗi truyện có ảnh chia sẻ 1200×630 riêng ở `public/og/games/<id>.png`, `public/og/stories/<id>.png`, vẽ bằng `src/seo/OgCard.tsx` (xem ở bản dev: `/#og=games/race`). Trang chủ và các trang khác dùng `public/og-image.png`.
+- Thêm trò, truyện hoặc đổi tên, mô tả, biểu tượng thì chạy `npm run og-images` (hoặc `node scripts/og-images.mjs games/<id>`) rồi commit ảnh. Thiếu ảnh thì trang tự dùng ảnh chung.
+
 ## Làm trò hay cho bé: hình hoạt hình, ít chữ, điểm và kỷ lục, chuyển động sống động
 
 Rút ra từ các trò được làm lại và chơi hay hơn (Đua thú vui, Bắn trứng, Xếp gạch rơi 3D, Cá lớn cá bé, Ném bóng rổ).

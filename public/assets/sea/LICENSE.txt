@@ -8,3 +8,7 @@ nguồn ngoài.
 
 Mô hình cá khác fish-tall.glb (thân cao tròn, sọc đen qua mắt) và fish-plump.glb (thân tròn dài, bụng trắng): tự dựng
 bằng cùng script (loại tall, plump), không lấy từ nguồn ngoài. Trò đổi sắc độ màu lúc chạy để đàn cá nhiều màu.
+
+Cá lạ siêu to shark.glb (cá mập), hammer.glb (cá mập búa), orca.glb (cá voi sát thủ), whale.glb (cá voi xanh): tự dựng cho
+trò bằng script Blender scripts/blender/sea_giants.py (thân, vây, mắt, miệng, răng từ lưới chia mịn; khung xương Body, Face,
+Tail1, Tail2, PecL, PecR; hoạt cảnh "Swim"). Không lấy từ nguồn ngoài.

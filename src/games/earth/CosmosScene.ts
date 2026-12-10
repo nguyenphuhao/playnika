@@ -191,19 +191,76 @@ function rockyTex(base: string, dark: string, seed: number, poles?: string) {
   })
 }
 
-function sunTex() {
-  return canvasTex(512, 256, (ctx) => {
-    ctx.fillStyle = '#ffb43a'
-    ctx.fillRect(0, 0, 512, 256)
-    const r = rnd(3)
-    for (let i = 0; i < 1600; i++) {
-      ctx.fillStyle = r() < 0.5 ? 'rgba(255,236,150,0.35)' : 'rgba(230,110,20,0.3)'
-      ctx.beginPath()
-      ctx.arc(r() * 512, r() * 256, 1 + r() * 5, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  })
+// Mặt Trời: mặt khí nóng sôi lăn tăn (nhiễu chuyển động), rìa tối và đỏ hơn giữa; sáng hơn 1 để được loá sáng.
+const SUN_VERT = `
+varying vec3 vLocal;
+varying vec3 vN;
+varying vec3 vView;
+void main() {
+  vLocal = position;
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vN = normalize(mat3(modelMatrix) * normal);
+  vView = normalize(cameraPosition - w.xyz);
+  gl_Position = projectionMatrix * viewMatrix * w;
 }
+`
+const SUN_FRAG = `
+uniform float uTime;
+uniform sampler2D uMap;
+varying vec3 vLocal;
+varying vec3 vN;
+varying vec3 vView;
+float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float n3(vec3 x) {
+  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+void main() {
+  vec3 p = normalize(vLocal);
+  float t = uTime * 0.15;
+  float g = n3(p * 9.0 + vec3(t, -t * 0.7, t * 0.4)) * 0.55 + n3(p * 22.0 - vec3(t * 1.3)) * 0.3 + n3(p * 50.0 + vec3(0.0, t * 2.0, 0.0)) * 0.15;
+  float mu = max(dot(normalize(vN), normalize(vView)), 0.0);
+  vec3 hot = vec3(1.0, 0.86, 0.5);
+  vec3 warm = vec3(1.0, 0.45, 0.08);
+  vec3 col = mix(warm, hot, smoothstep(0.25, 0.75, g));
+  col = mix(col, vec3(1.0, 0.95, 0.75), smoothstep(0.72, 0.9, g) * 0.6);
+  // Rìa tối và đỏ hơn (tối dần về mép).
+  float limb = 0.35 + 0.65 * pow(mu, 0.45);
+  col *= mix(vec3(1.0, 0.55, 0.3), vec3(1.0), pow(mu, 0.6)) * limb;
+  gl_FragColor = vec4(col * 1.35, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`
+
+// Quầng khí quyển: mặt sau của quả cầu lớn hơn hành tinh một chút, sáng ở mép, tắt dần ra ngoài.
+const ATMO_COLORS: Partial<Record<PlanetId, number>> = { venus: 0xffd9a0, earth: 0x6fb2ff, mars: 0xff9a70, uranus: 0x9ae8f0, neptune: 0x6f9aff }
+const RIM_VERT = `
+varying vec3 vN;
+varying vec3 vW;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz;
+  vN = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`
+const RIM_FRAG = `
+uniform vec3 uColor;
+uniform vec3 uSunPos;
+varying vec3 vN;
+varying vec3 vW;
+void main() {
+  vec3 V = normalize(cameraPosition - vW);
+  // Mép quả cầu khí quyển: 0; sát mép hành tinh (|N·V| khoảng 0,33 với cỡ 1,06): sáng nhất.
+  float a = pow(smoothstep(0.0, 0.34, abs(dot(normalize(vN), V))), 2.0);
+  float lit = smoothstep(-0.3, 0.6, dot(normalize(vN), normalize(uSunPos - vW)));
+  gl_FragColor = vec4(uColor * a * (0.15 + 0.85 * lit) * 1.1, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`
 
 function glowTex(inner: string, outer: string) {
   return canvasTex(128, 128, (ctx) => {
@@ -296,13 +353,15 @@ export function createCosmos(renderer: THREE.WebGLRenderer): CosmosHandle {
 
   // Mặt Trời.
   const sun = new THREE.Group()
-  const sunBall = new THREE.Mesh(sphere, track(new THREE.MeshBasicMaterial({ map: track(sunTex()), color: 0xffffff })))
+  const sunUniforms = { uTime: { value: 0 } }
+  const sunBall = new THREE.Mesh(sphere, track(new THREE.ShaderMaterial({ vertexShader: SUN_VERT, fragmentShader: SUN_FRAG, uniforms: sunUniforms })))
   const sunGlow = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: track(glowTex('rgba(255,210,120,0.9)', 'rgba(255,140,40,0)')), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })))
   sunGlow.scale.setScalar(3.4)
   sun.add(sunBall, sunGlow)
   scene.add(sun)
 
   // Hành tinh.
+  const sunPosUniform = { value: new THREE.Vector3() }
   const texOf: Record<PlanetId, () => THREE.Texture> = {
     mercury: () => rockyTex('#9a948c', '#4a4640', 21),
     venus: () => bandTex(['#e8d3a0', '#e2c690', '#efdcae', '#d9bb82'], 5),
@@ -313,7 +372,7 @@ export function createCosmos(renderer: THREE.WebGLRenderer): CosmosHandle {
     uranus: () => bandTex(['#a6dde4', '#9ed6de', '#b2e4ea'], 17),
     neptune: () => bandTex(['#3d66d8', '#3558c4', '#4a74e2', '#2f4fb0'], 19),
   }
-  type Body = { id: PlanetId; mesh: THREE.Mesh; holder: THREE.Group; label: THREE.Sprite; angle: number; ring?: THREE.Mesh }
+  type Body = { id: PlanetId; mesh: THREE.Mesh; holder: THREE.Group; label: THREE.Sprite; angle: number; ring?: THREE.Mesh; atmo?: THREE.Mesh }
   const bodies: Body[] = PLANETS.map((p, i) => {
     const holder = new THREE.Group()
     const mesh = new THREE.Mesh(sphere, track(new THREE.MeshStandardMaterial({ map: track(texOf[p.id]()), roughness: 1, metalness: 0 })))
@@ -339,11 +398,27 @@ export function createCosmos(renderer: THREE.WebGLRenderer): CosmosHandle {
       mesh.rotation.order = 'ZYX'
       mesh.rotation.z = 98 * DEG
     }
+    // Quầng khí quyển mỏng ở mép hành tinh có không khí dày (sáng ở phía có nắng).
+    let atmo: THREE.Mesh | undefined
+    const atmoColor = ATMO_COLORS[p.id]
+    if (atmoColor) {
+      atmo = new THREE.Mesh(sphere, track(new THREE.ShaderMaterial({
+        vertexShader: RIM_VERT,
+        fragmentShader: RIM_FRAG,
+        uniforms: { uColor: { value: new THREE.Color(atmoColor) }, uSunPos: sunPosUniform },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.BackSide,
+      })))
+      atmo.scale.setScalar(1.06)
+      mesh.add(atmo)
+    }
     const label = new THREE.Sprite(track(new THREE.SpriteMaterial({ depthTest: false, transparent: true, sizeAttenuation: false })))
     label.renderOrder = 10
     label.visible = false
     scene.add(holder, label)
-    return { id: p.id, mesh, holder, label, angle: (i % 2 ? Math.PI : 0) + (i - 3.5) * 0.12, ring }
+    return { id: p.id, mesh, holder, label, angle: (i % 2 ? Math.PI : 0) + (i - 3.5) * 0.12, ring, atmo }
   })
   const earth = bodies[2]
   // Trục quay của Trái Đất: quay mesh quanh trục nghiêng (mesh.rotation.z là nghiêng, quay quanh trục y riêng).
@@ -570,6 +645,9 @@ export function createCosmos(renderer: THREE.WebGLRenderer): CosmosHandle {
     moon.position.set(moonDist, 0, 0)
     moon.scale.setScalar(moonSize)
     sunBall.rotation.y += dt * 0.02
+    sunUniforms.uTime.value += dt
+    if (stage === 'year' || stage === 'planets') sunPosUniform.value.copy(sun.position)
+    else sunPosUniform.value.copy(sunDir.position).sub(sunDir.target.position).normalize().multiplyScalar(1e5)
 
     // Bước year: máy quay đi theo Trái Đất một chút để thấy rõ cả Mặt Trời và Trái Đất.
     if (stage === 'sizes') {

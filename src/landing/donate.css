@@ -144,3 +144,12 @@
   font-size: 1rem;
   letter-spacing: 0.02em;
 }
+
+/* Câu "Không ủng hộ cũng không sao": nền Trời nhạt cho phụ huynh thấy rõ, chữ Đêm. */
+.dn-copy p.dn-free {
+  padding: var(--pn-space-3) var(--pn-space-4);
+  border-radius: var(--pn-radius-md);
+  background: var(--pn-sky-soft);
+  color: var(--pn-night);
+  font-weight: 700;
+}

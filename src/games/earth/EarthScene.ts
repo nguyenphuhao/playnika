@@ -17,6 +17,8 @@ import * as THREE from 'three'
 import { sfxOutput } from '../../audio/audio'
 import { createCosmos, type CosmosHandle, type CosmosNames } from './CosmosScene'
 import { createGround, type GroundHandle, type ModelLoadState } from './GroundScene'
+import { disposeCritterModels, makeCritter, type CritterModel } from './critterModels'
+import { createPost } from './post'
 import { buildPlanetData, dirOf, PLATE_COUNT, Plates } from './planetData'
 import {
   ATMO_FRAG,
@@ -67,21 +69,25 @@ const CUT_HALF = 0.8 // nửa góc nêm cắt (radian)
 const CUT_TURN = 0.35 // lệch nêm sang phải một chút để thấy hai mặt cắt khác nhau
 const USER_HOLD_MS = 6000 // sau khi bé xoay tay, chờ chừng này mới tự quay lại
 
-const emojiCache = new Map<string, THREE.Texture>()
-function emojiTexture(emoji: string): THREE.Texture {
-  const hit = emojiCache.get(emoji)
-  if (hit) return hit
-  const c = document.createElement('canvas')
-  c.width = c.height = 128
-  const ctx = c.getContext('2d')!
-  ctx.font = '100px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(emoji, 64, 70)
-  const tex = new THREE.CanvasTexture(c)
-  tex.colorSpace = THREE.SRGBColorSpace
-  emojiCache.set(emoji, tex)
-  return tex
+/** Nảy to dần (vượt lên rồi về đúng cỡ) cho sinh vật hiện ra. */
+function popScale(t: number): number {
+  if (t <= 0) return 0
+  if (t >= 1) return 1
+  const c = 2.2
+  const u = t - 1
+  return 1 + (c + 1) * u * u * u + c * u * u
+}
+const critterTmp = {
+  up: new THREE.Vector3(),
+  upv: new THREE.Vector3(),
+  right: new THREE.Vector3(),
+  toCam: new THREE.Vector3(),
+  world: new THREE.Vector3(),
+  m: new THREE.Matrix4(),
+  q: new THREE.Quaternion(),
+  q2: new THREE.Quaternion(),
+  inv: new THREE.Quaternion(),
+  e: new THREE.Euler(),
 }
 
 function glowTexture(inner: string, outer: string): THREE.Texture {
@@ -201,6 +207,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.1
+  const post = createPost(renderer)
   host.appendChild(renderer.domElement)
   renderer.domElement.style.touchAction = 'none'
   renderer.domElement.style.display = 'block'
@@ -377,6 +384,23 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     ),
   )
   pivot.add(clouds)
+  // Bóng mây in trên mặt đất (cùng hình mây, vẽ sát mặt đất, lệch về phía Mặt Trời).
+  const cloudShadowUniforms = { ...cloudUniforms, uSunLocal: { value: new THREE.Vector3(1, 0, 0) } }
+  const cloudShadow = new THREE.Mesh(
+    track(new THREE.SphereGeometry(1.002, 128, 96)),
+    track(
+      new THREE.ShaderMaterial({
+        vertexShader: CLOUD_VERT,
+        fragmentShader: CLOUD_FRAG,
+        uniforms: cloudShadowUniforms,
+        defines: { SHADOW: '' },
+        transparent: true,
+        depthWrite: false,
+      }),
+    ),
+  )
+  cloudShadow.renderOrder = -1
+  pivot.add(cloudShadow)
 
   const atmoUniforms = {
     uSun: planetUniforms.uSun,
@@ -384,6 +408,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     uColor: { value: new THREE.Color() },
     uStrength: { value: 0 },
     uOuter: { value: ATMO_OUTER },
+    uWarm: { value: 0 },
   }
   const atmo = new THREE.Mesh(
     track(new THREE.SphereGeometry(ATMO_OUTER, 96, 64)),
@@ -551,15 +576,14 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
   }
 
   // ---------- Sinh vật trên bề mặt ----------
-  type Live = { sprite: THREE.Sprite; spot: Critter; phase: number }
+  // Mô hình hoạt hình vẽ bằng code (critterModels.ts), đứng trên mặt hành tinh, quay mặt về phía máy quay
+  // (hơi nghiêng để thấy dáng 3D). Hiện ra bằng cách nảy to dần khi máy quay tới gần.
+  type Live = { model: CritterModel; spot: Critter; phase: number; heading: number; pop: number }
   let critters: Live[] = []
   const critterGroup = new THREE.Group()
   pivot.add(critterGroup)
   const clearCritters = () => {
-    for (const c of critters) {
-      critterGroup.remove(c.sprite)
-      c.sprite.material.dispose()
-    }
+    for (const c of critters) critterGroup.remove(c.model.root)
     critters = []
   }
   const spotLocal = (s: Spot, out = new THREE.Vector3()) => {
@@ -569,12 +593,12 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
   }
   const setCritters = (list: Critter[] | undefined) => {
     clearCritters()
-    for (const spot of list ?? []) {
-      const mat = new THREE.SpriteMaterial({ map: emojiTexture(spot.emoji), transparent: true, opacity: 0, depthWrite: false })
-      const sprite = new THREE.Sprite(mat)
-      sprite.center.set(0.5, 0.15)
-      critterGroup.add(sprite)
-      critters.push({ sprite, spot, phase: Math.random() * Math.PI * 2 })
+    for (const [i, spot] of (list ?? []).entries()) {
+      const model = makeCritter(spot.kind)
+      model.root.visible = false
+      critterGroup.add(model.root)
+      // Con lẻ quay sang trái, con chẵn sang phải một chút; thả xuống lần lượt.
+      critters.push({ model, spot, phase: Math.random() * Math.PI * 2, heading: (i % 2 ? -1 : 1) * (0.35 + Math.random() * 0.25), pop: -i * 0.12 })
     }
   }
 
@@ -889,6 +913,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     width = Math.max(1, host.clientWidth)
     height = Math.max(1, host.clientHeight)
     renderer.setSize(width, height, false)
+    post.resize(width, height)
     renderer.domElement.style.width = '100%'
     renderer.domElement.style.height = '100%'
     camera.aspect = width / height
@@ -915,7 +940,9 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     const time = timer.getElapsed()
     const sideScene = side()
     if (sideScene) {
-      sideScene.render(dt)
+      if (groundOn) post.setBloom(0.42, 1.15)
+      else post.setBloom(0.3, 1.05)
+      post.render(() => sideScene.render(dt), dt)
       return
     }
     stepTime += dt
@@ -989,6 +1016,12 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     cloudUniforms.uGray.value = look.cloudGray
     clouds.visible = look.cloud > 0.01 || look.dust > 0.01
     clouds.rotation.y = time * 0.006
+    cloudShadow.visible = look.cloud > 0.04 && clouds.visible
+    cloudShadow.rotation.y = clouds.rotation.y
+    // Hướng Mặt Trời trong toạ độ riêng của lớp mây.
+    critterTmp.inv.copy(pivot.quaternion).multiply(clouds.quaternion).invert()
+    cloudShadowUniforms.uSunLocal.value.copy(cloudUniforms.uSun.value).normalize().applyQuaternion(critterTmp.inv)
+    atmoUniforms.uWarm.value = look.oxygen
 
     // Bên trong.
     interiorUniforms.uTime.value = time
@@ -1223,17 +1256,39 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
 
     // Sinh vật.
     const near = THREE.MathUtils.smoothstep(3.4 * size, 2.5 * size, camDist) * (1 - cut / CUT_HALF)
-    for (const c of critters) {
-      const local = spotLocal(c.spot, tmp)
-      const bob = c.spot.swim ? Math.sin(time * 2 + c.phase) * 0.004 : Math.abs(Math.sin(time * 3 + c.phase)) * 0.006
-      c.sprite.position.copy(local).multiplyScalar(1.004 + bob)
-      const s = 0.19 * (c.spot.size ?? 1)
-      c.sprite.scale.set(s, s, 1)
-      c.sprite.material.opacity = near
-      c.sprite.visible = near > 0.02
+    if (critters.length) {
+      camera.updateMatrixWorld()
+      const camUp = critterTmp.up.setFromMatrixColumn(camera.matrixWorld, 1)
+      const invPivot = critterTmp.inv.copy(pivot.quaternion).invert()
+      for (const c of critters) {
+        c.pop = near > 0.5 ? Math.min(1, c.pop + dt * 1.6) : Math.max(c.pop > 0 ? 0 : c.pop, c.pop - dt * 3)
+        const k = popScale(Math.max(0, c.pop))
+        const root = c.model.root
+        root.visible = k > 0.01
+        if (!root.visible) continue
+        const local = spotLocal(c.spot, tmp)
+        const world = critterTmp.world.copy(local).applyQuaternion(pivot.quaternion)
+        // Mặt quay về máy quay, đầu hướng lên trên màn hình, ngả ra sau một chút để thấy cả lưng.
+        const toCam = critterTmp.toCam.copy(camera.position).sub(world).normalize()
+        const up = critterTmp.upv.copy(camUp).addScaledVector(toCam, -camUp.dot(toCam)).normalize()
+        const right = critterTmp.right.crossVectors(up, toCam).normalize()
+        critterTmp.m.makeBasis(right, up, toCam)
+        critterTmp.q.setFromRotationMatrix(critterTmp.m)
+        const wander = c.spot.swim ? Math.sin(time * 0.5 + c.phase) * 0.5 : Math.sin(time * 0.3 + c.phase) * 0.15
+        critterTmp.q2.setFromEuler(critterTmp.e.set(-0.32, c.heading + wander, 0))
+        critterTmp.q.multiply(critterTmp.q2)
+        root.quaternion.copy(invPivot).multiply(critterTmp.q)
+        const s = 0.19 * (c.spot.size ?? 1)
+        const bob = c.spot.swim ? Math.sin(time * 2 + c.phase) * 0.006 : 0
+        // Đặt cao hơn mặt đất nửa bề dày mô hình để không lún vào hành tinh.
+        root.position.copy(local).multiplyScalar(1.002 + s * 0.4 + bob)
+        root.scale.setScalar(s * k)
+        c.model.update(time + c.phase)
+      }
     }
 
-    renderer.render(scene, camera)
+    post.setBloom(0.62, 0.95)
+    post.render(() => renderer.render(scene, camera), dt)
   }
   raf = requestAnimationFrame(tick)
 
@@ -1273,8 +1328,10 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
       renderer.domElement.removeEventListener('pointercancel', onPointerUp)
       renderer.domElement.removeEventListener('wheel', onWheel)
       clearCritters()
+      disposeCritterModels()
       for (const s of Object.values(labelSprites)) s.material.map?.dispose()
       for (const d of disposables) d.dispose()
+      post.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     },

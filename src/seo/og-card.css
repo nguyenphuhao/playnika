@@ -1,0 +1,132 @@
+/* Ảnh chia sẻ 1200×630 (src/seo/OgCard.tsx). Màu, chữ lấy từ src/styles/tokens.css. */
+
+.og {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 1200px;
+  height: 630px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 470px;
+  align-items: center;
+  gap: 56px;
+  padding: 0 72px;
+  box-sizing: border-box;
+  background: var(--pn-cloud);
+  color: var(--pn-night);
+  font-family: var(--pn-font-body);
+}
+
+/* Vòng Trời nhạt phía sau hình, như hình đầu trang của landing page. */
+.og::before {
+  content: '';
+  position: absolute;
+  right: -120px;
+  top: 50%;
+  width: 720px;
+  height: 720px;
+  border-radius: 50%;
+  background: var(--pn-sky-soft);
+  transform: translateY(-50%);
+}
+
+.og-copy {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+.og-brand {
+  font-size: 44px;
+}
+
+.og-title {
+  margin: 0;
+  font-family: var(--pn-font-display);
+  font-size: 76px;
+  font-weight: 800;
+  /* Đủ cao cho dấu tiếng Việt (ấ, ỹ…) và chân chữ (p, y) khi cắt còn 2 dòng. */
+  line-height: 1.18;
+  padding-bottom: 0.06em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.og-title-long {
+  font-size: 58px;
+  -webkit-line-clamp: 3;
+}
+
+.og-title-long + .og-text {
+  -webkit-line-clamp: 2;
+}
+
+.og-text {
+  margin: 0;
+  color: var(--pn-slate);
+  font-size: 27px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.og-chips {
+  display: flex;
+  gap: 12px;
+}
+
+.og-chips .pn-chip {
+  font-size: 20px;
+  padding: 8px 18px;
+}
+
+.og-art {
+  position: relative;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 420px;
+  height: 420px;
+  border: 6px solid var(--pn-white);
+  border-radius: 96px;
+  box-shadow: 0 18px 0 rgb(15 35 66 / 12%);
+  transform: rotate(4deg);
+}
+
+.og-art svg {
+  width: 330px;
+  height: 330px;
+}
+
+/* Hình đứng yên ở khung đầu (như bìa ở trang chủ), không chụp giữa lúc chuyển động. */
+.og-art * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* Bìa truyện: khung ngang 320×200. */
+.og-art-wide {
+  width: 470px;
+  height: 294px;
+  overflow: hidden;
+  border-radius: 48px;
+}
+
+.og-art-wide .og-cover {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.og-art-wide svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}

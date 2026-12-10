@@ -1202,7 +1202,9 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
       group.position.copy(tmp)
       group.rotation.y = yaw
       for (let lane = 0; lane < 3; lane++) {
-        const x = (lane - 1) * LANE_W
+        // Trục +x của nhóm (đã quay theo hướng chạy) là bên TRÁI của bạn đua (bên phải là R = dir × up, xem trackAt),
+        // nên lựa chọn ở làn bên phải (lane 2) đặt ở x âm.
+        const x = -(lane - 1) * LANE_W
         for (const sx of [-1, 1]) {
           const post = new THREE.Mesh(postGeo, gateFrameMat)
           post.scale.set(0.6, 5.9, 0.6)

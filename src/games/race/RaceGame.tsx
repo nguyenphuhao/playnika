@@ -70,6 +70,8 @@ export function RaceGame({ id, onExit }: GameProps) {
   const [unlocked, setUnlocked] = useState(loadUnlocked)
   const [world, setWorld] = useState<WorldId>(() => loadWorld(loadUnlocked()))
   const [newWorld, setNewWorld] = useState<WorldId | null>(null)
+  /** Về nhất hoặc nhì và màn sau đã mở: nút cuối lượt chuyển thẳng sang màn sau. */
+  const [nextWorld, setNextWorld] = useState<WorldId | null>(null)
   const [lockShake, setLockShake] = useState<WorldId | null>(null)
   const outfit: Outfit = outfits[racer] ?? {}
 
@@ -132,11 +134,14 @@ export function RaceGame({ id, onExit }: GameProps) {
       setPhaseBoth('finished')
       setPlace(p)
       const wi = WORLDS.findIndex((w) => w.id === world)
+      let open = unlocked
       if (p <= 2 && wi === unlocked - 1 && unlocked < WORLDS.length) {
-        setUnlocked(unlocked + 1)
-        saveUnlocked(unlocked + 1)
+        open = unlocked + 1
+        setUnlocked(open)
+        saveUnlocked(open)
         setNewWorld(WORLDS[unlocked].id)
       } else setNewWorld(null)
+      setNextWorld(p <= 2 && wi + 1 < open ? WORLDS[wi + 1].id : null)
       // Táo nhặt được cộng vào túi táo để mua đồ ở cửa hàng.
       setEarned(apples)
       setWallet((w) => {
@@ -316,7 +321,7 @@ export function RaceGame({ id, onExit }: GameProps) {
     speakText(lang, t.race.worlds[w])
   }
 
-  const start = () => {
+  const start = (w: WorldId = world) => {
     const qs = makeQuestions(level, GATES)
     questionsRef.current = qs
     session.restart()
@@ -327,7 +332,7 @@ export function RaceGame({ id, onExit }: GameProps) {
     setStatus(null)
     setShowResult(false)
     setShopOpen(false)
-    handleRef.current?.prepare(racer, qs, outfit, world)
+    handleRef.current?.prepare(racer, qs, outfit, w)
     setCount(3)
     setPhaseBoth('countdown')
   }
@@ -559,7 +564,7 @@ export function RaceGame({ id, onExit }: GameProps) {
                 ))}
               </div>
             )}
-            <button type="button" className="rc-start" onClick={start}>
+            <button type="button" className="rc-start" onClick={() => start()}>
               <span aria-hidden="true">🏁</span> {t.race.start}
             </button>
           </div>
@@ -649,7 +654,23 @@ export function RaceGame({ id, onExit }: GameProps) {
         </div>
       )}
 
-      {showResult && <FinishScreen onReplay={replay} onExit={onExit} text={finishText} />}
+      {showResult && (
+        <FinishScreen
+          onReplay={replay}
+          onExit={onExit}
+          text={finishText}
+          onNext={
+            nextWorld
+              ? () => {
+                  // Sang thẳng màn sau (cùng bạn thú, cùng bộ đồ), đếm 3, 2, 1 rồi chạy.
+                  setWorld(nextWorld)
+                  saveWorld(nextWorld)
+                  start(nextWorld)
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   )
 }

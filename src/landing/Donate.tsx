@@ -48,15 +48,18 @@ export function Donate({ onHome }: { onHome: () => void }) {
 
       <main className="dn">
         <section className="dn-copy">
-          <h1>{d.title}</h1>
-          <p>{d.intro}</p>
-          <p>{d.ask}</p>
+          <h1>{d.heading}</h1>
+          {d.paragraphs.map((p) => (
+            <p key={p}>{p}</p>
+          ))}
+          <p className="dn-free">{d.free}</p>
           <h2>{d.howTitle}</h2>
           <ol className="dn-steps">
             {d.steps.map((s) => (
               <li key={s}>{s}</li>
             ))}
           </ol>
+          <p>{d.phoneTip}</p>
           <p className="dn-thanks">{d.thanks}</p>
         </section>
 

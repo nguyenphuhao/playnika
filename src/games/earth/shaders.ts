@@ -232,6 +232,10 @@ void main() {
   float nh = max(dot(n0, Hv), 0.0);
   float spec = (pow(nh, 260.0) * 0.55 + pow(nh, 40.0) * 0.05) * water * (1.0 - ice) * (1.0 - uMolten);
   vec3 color = col * (diff * 1.25 * (1.0 - uDust * 0.6) + 0.03) + vec3(1.0, 0.94, 0.84) * spec * day;
+  // Mép ngày đêm: nắng chiều ửng cam.
+  float ndl0 = dot(n0, Ls);
+  float duskS = smoothstep(-0.02, 0.1, ndl0) * (1.0 - smoothstep(0.1, 0.38, ndl0));
+  color *= mix(vec3(1.0), vec3(1.3, 0.8, 0.55), duskS * 0.55 * uOxygen * uAtmo);
 
   // Đèn thành phố ban đêm.
   float speck = noise3(bq * 420.0) * 0.6 + noise3(bq * 130.0) * 0.4;
@@ -267,9 +271,17 @@ varying vec3 vWorld;
 varying vec3 vNormalW;
 ${NOISE}
 ${CUT}
+#ifdef SHADOW
+uniform vec3 uSunLocal;
+#endif
 void main() {
   cutaway(vWorld - uCenter);
   vec3 p = normalize(vLocal);
+  #ifdef SHADOW
+  // Bóng mây trên mặt đất: lấy mây ở phía Mặt Trời một chút (mây cao hơn mặt đất), xa hơn khi nắng xiên.
+  float sl = dot(p, uSunLocal);
+  p = normalize(p + (uSunLocal - p * sl) * (0.012 / max(sl, 0.3)));
+  #endif
   float t = uTime * 0.012;
   vec3 w = vec3(fbm3(p * 1.6 + vec3(t, 0.0, 0.0)), fbm3(p * 1.6 + vec3(7.0, t, 3.0)), fbm3(p * 1.6 + vec3(2.0, 5.0, t))) - 0.5;
   float n = fbm(p * 3.2 + w * 2.2 + vec3(t * 0.6, 0.0, 0.0));
@@ -279,10 +291,21 @@ void main() {
   a *= 0.65 + 0.35 * fbm3(p * 16.0 + w);
   a = max(a, uDust * 0.85 * (0.6 + 0.4 * n));
   vec3 n0 = normalize(vNormalW);
-  float diff = max(dot(n0, normalize(uSun)), 0.0);
+  float ndl = dot(n0, normalize(uSun));
+  #ifdef SHADOW
+  gl_FragColor = vec4(0.0, 0.0, 0.0, a * 0.42 * smoothstep(0.0, 0.25, ndl) * (1.0 - uDust));
+  return;
+  #endif
+  // Ánh sáng ôm qua mép tối một chút; lõi mây dày sáng hơn rìa mỏng; mép ngày đêm ửng cam như hoàng hôn.
+  float diff = clamp((ndl + 0.18) / 1.18, 0.0, 1.0);
+  diff *= diff;
+  float thick = smoothstep(th, th + 0.45, n + latBand);
   vec3 base = mix(vec3(1.0), lin(vec3(0.52, 0.52, 0.55)), uGray);
   base = mix(base, lin(vec3(0.42, 0.36, 0.30)), uDust);
-  vec3 col = base * (diff * 1.15 + 0.02);
+  base *= 0.8 + 0.25 * thick;
+  float dusk = smoothstep(-0.1, 0.08, ndl) * (1.0 - smoothstep(0.08, 0.4, ndl));
+  base *= mix(vec3(1.0), vec3(1.25, 0.72, 0.48), dusk * 0.7 * (1.0 - uGray) * (1.0 - uDust));
+  vec3 col = base * (diff * 1.2 + 0.02);
   float f = uFlash * smoothstep(0.93, 1.0, dot(p, uFlashDir));
   col += vec3(0.75, 0.82, 1.0) * f * 4.0;
   gl_FragColor = vec4(col, clamp(a * 0.95 + f * 0.5, 0.0, 1.0));
@@ -301,6 +324,7 @@ uniform vec3 uCenter;
 uniform vec3 uColor;
 uniform float uStrength;
 uniform float uOuter;
+uniform float uWarm;
 varying vec3 vWorld;
 void main() {
   vec3 dir = normalize(vWorld - cameraPosition);
@@ -308,8 +332,12 @@ void main() {
   vec3 pc = cameraPosition + dir * t;
   float d = length(pc - uCenter);
   float g = d < 1.0 ? pow(d, 12.0) * 0.55 : pow(clamp(1.0 - (d - 1.0) / (uOuter - 1.0), 0.0, 1.0), 2.4);
-  float sunF = smoothstep(-0.45, 0.5, dot(normalize(pc - uCenter), normalize(uSun)));
-  gl_FragColor = vec4(uColor * g * sunF * uStrength, 1.0);
+  float sd = dot(normalize(pc - uCenter), normalize(uSun));
+  float sunF = smoothstep(-0.45, 0.5, sd);
+  // Vùng chạng vạng ở mép ngày đêm: bầu trời xanh ngả cam.
+  float dusk = smoothstep(-0.4, -0.05, sd) * (1.0 - smoothstep(-0.05, 0.4, sd));
+  vec3 c = mix(uColor, vec3(1.0, 0.42, 0.16) * max(max(uColor.r, uColor.g), uColor.b) * 1.3, dusk * 0.75 * uWarm);
+  gl_FragColor = vec4(c * g * sunF * uStrength, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

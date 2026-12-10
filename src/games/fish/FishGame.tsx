@@ -1,6 +1,7 @@
 // Trò "Cá lớn cá bé": bé kéo ngón tay cho cá bơi dưới biển (3D), ăn được cá mang số NHỎ HƠN HOẶC BẰNG số của mình;
-// đụng cá số lớn hơn thì bị ăn mất (thua), chơi lại màn đó. Ăn đủ thì cá lớn thêm, số tăng; ăn đủ NEED con thì qua màn. 5 màn,
-// qua màn 5 thì được cúp. Màn đang chơi lưu trên máy, mở lại trò thì chơi tiếp màn đó.
+// đụng cá số lớn hơn thì bị ăn mất: trừ PENALTY con đã ăn rồi chơi tiếp màn đó. Ăn đủ thì cá lớn thêm, số tăng; ăn đủ 10, 20, 30, 40, 50 con
+// (màn 1…5) thì qua màn. Mỗi màn có 2 loại cá lạ siêu to (cá mập, cá voi…) bơi ngang qua, phải né. Qua màn 5 thì được cúp.
+// Màn đang chơi và số con đã ăn trong màn lưu trên máy: mở lại trò thì chơi tiếp đúng chỗ đó. Màn đang chơi lưu trên máy, mở lại trò thì chơi tiếp màn đó.
 // Cảnh 3D (Babylon.js) chỉ tải khi mở trò (FishScene.ts); mô hình, ảnh tải song song với code (fishAssets.ts).
 // Màn hình tải làm theo AGENTS.md: thẻ kính, thanh tiến độ, tên bước kèm MB và phần trăm; đứng yên quá STALL_MS hoặc
 // dựng cảnh lỗi thì tự thử lại một lần, vẫn lỗi thì báo kèm tên bước kẹt, chi tiết lỗi và nút "Thử lại".
@@ -17,6 +18,9 @@ import './fish.css'
 // Trùng với FishScene (không import giá trị để Babylon chỉ tải khi mở trò).
 const STAGE_COUNT = 5
 const STAGE_COLORS = ['#4dd0e1', '#42a5f5', '#66bb6a', '#9575cd', '#ffb74d']
+
+/** Bị ăn thì mất chừng này con đã ăn (không xuống dưới 0). */
+const PENALTY = 10
 
 /** Tiến độ tải không nhích chút nào trong chừng này thì coi là kẹt. */
 const STALL_MS = 20000
@@ -37,6 +41,8 @@ function FishIcon({ color = '#ff8a3d' }: { color?: string }) {
 }
 
 const stageKey = (id: string) => `fish-stage-${id}`
+/** Số con đã ăn trong màn đang chơi. */
+const eatenKey = (id: string) => `fish-eaten-${id}`
 
 /** Cần điều khiển vòng tròn góc phải dưới: kéo núm theo ngón tay, báo hướng (x sang phải, y lên trên, độ dài 0…1).
  *  Thả tay thì núm về giữa và báo (0, 0). Cách điều khiển cũ (chạm, kéo trên biển, phím mũi tên) vẫn dùng được. */
@@ -110,7 +116,9 @@ export function FishGame({ id, onExit }: GameProps) {
   const [hint, setHint] = useState<{ n: number; key: number } | null>(null)
   const [cleared, setCleared] = useState(false)
   /** Bị cá lớn hơn ăn: số của hai con để hiện trên thẻ thua. */
-  const [lost, setLost] = useState<{ mine: number; big: number } | null>(null)
+  const [lost, setLost] = useState<{ mine: number; big: number; minus: number; keep: number } | null>(null)
+  /** Số con đã ăn trong màn (theo cảnh báo về). */
+  const eatenRef = useRef(loadValue<number>(eatenKey(id), 0))
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [errorText, setErrorText] = useState('')
@@ -122,12 +130,14 @@ export function FishGame({ id, onExit }: GameProps) {
   const timer = useRef(0)
   const hintTimer = useRef(0)
 
-  const goStage = (s: number) => {
+  const goStage = (s: number, eaten = 0) => {
     setStage(s)
     setCleared(false)
     setLost(null)
     setProgress(0)
-    sceneRef.current?.startStage(s)
+    eatenRef.current = eaten
+    saveValue(eatenKey(id), eaten)
+    sceneRef.current?.startStage(s, eaten)
   }
 
   const onEvent = useRef<(e: FishEvent) => void>(() => {})
@@ -135,6 +145,10 @@ export function FishGame({ id, onExit }: GameProps) {
     switch (e.type) {
       case 'progress':
         setProgress(e.eaten / e.need)
+        if (e.eaten !== eatenRef.current) {
+          eatenRef.current = e.eaten
+          saveValue(eatenKey(id), e.eaten)
+        }
         break
       case 'number':
         setNum(e.n)
@@ -142,15 +156,22 @@ export function FishGame({ id, onExit }: GameProps) {
         window.clearTimeout(hintTimer.current)
         hintTimer.current = window.setTimeout(() => setHint(null), 3500)
         break
-      case 'lost':
-        setLost({ mine: e.mine, big: e.big })
+      case 'lost': {
+        // Trừ PENALTY con đã ăn và lưu ngay (bé đóng trò lúc này thì lần sau cũng chơi tiếp từ đó).
+        const keep = Math.max(0, eatenRef.current - PENALTY)
+        setLost({ mine: e.mine, big: e.big, minus: eatenRef.current - keep, keep })
+        eatenRef.current = keep
+        saveValue(eatenKey(id), keep)
         setHint(null)
         break
+      }
       case 'stageClear': {
         setCleared(true)
         setHint(null)
         const next = e.stage + 1
         window.clearTimeout(timer.current)
+        eatenRef.current = 0
+        saveValue(eatenKey(id), 0)
         if (next >= STAGE_COUNT) {
           saveValue(stageKey(id), 0)
           timer.current = window.setTimeout(() => session.finish(), 2600)
@@ -256,7 +277,7 @@ export function FishGame({ id, onExit }: GameProps) {
         window.clearInterval(watch)
         handle = h
         sceneRef.current = h
-        h.startStage(stageRef.current)
+        h.startStage(stageRef.current, eatenRef.current)
         if (import.meta.env.DEV) (window as unknown as { __fish?: FishHandle }).__fish = h
         setLoading(false)
       })
@@ -388,7 +409,13 @@ export function FishGame({ id, onExit }: GameProps) {
             <b className="fi-lost-num mine">{lost.mine}</b> &lt; <b className="fi-lost-num">{lost.big}</b>
           </span>
           <span className="fi-lost-title">{t.fish.lost.replace('{big}', String(lost.big)).replace('{mine}', String(lost.mine))}</span>
-          <button type="button" className="fi-loading-retry" onClick={() => goStage(stage)}>
+          {lost.minus > 0 && (
+            <span className="fi-lost-minus" aria-label={t.fish.lostFish.replace('{n}', String(lost.minus))}>
+              −{lost.minus}
+              <FishIcon />
+            </span>
+          )}
+          <button type="button" className="fi-loading-retry" onClick={() => goStage(stage, lost.keep)}>
             <span aria-hidden="true">↻</span> {t.fish.playAgain}
           </button>
         </div>

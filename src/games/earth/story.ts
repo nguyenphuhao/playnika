@@ -14,6 +14,7 @@
 // Mốc thời gian là số tròn, gần đúng theo hiểu biết phổ biến về lịch sử Trái Đất.
 
 import type { CosmosStage } from './CosmosScene'
+import type { CritterKind } from './critterModels'
 import { PLATE } from './planetData'
 
 export type View = 'nebula' | 'forming' | 'space' | 'inside' | 'surface' | 'ground' | 'cosmos'
@@ -99,7 +100,7 @@ export type Action =
 /** Điểm trên hành tinh: toạ độ ngày nay, đi theo mảng lục địa `plate` (-1 = không theo mảng nào). */
 export type Spot = { lon: number; lat: number; plate: number }
 
-export type Critter = Spot & { emoji: string; size?: number; swim?: boolean }
+export type Critter = Spot & { kind: CritterKind; size?: number; swim?: boolean }
 
 export type StepDef = {
   id: string
@@ -180,11 +181,11 @@ export const CHAPTERS: ChapterDef[] = [
         view: 'surface',
         focus: { lon: 0, lat: 8, plate: -1 },
         critters: [
-          { emoji: '🦠', lon: -4, lat: 12, plate: -1, swim: true },
-          { emoji: '🦠', lon: 5, lat: 6, plate: -1, swim: true, size: 0.8 },
-          { emoji: '🦠', lon: -2, lat: 2, plate: -1, swim: true, size: 1.1 },
-          { emoji: '🦠', lon: 9, lat: 13, plate: -1, swim: true, size: 0.7 },
-          { emoji: '🦠', lon: -10, lat: 6, plate: -1, swim: true, size: 0.9 },
+          { kind: 'microbe', lon: -4, lat: 12, plate: -1, swim: true },
+          { kind: 'microbe', lon: 5, lat: 6, plate: -1, swim: true, size: 0.8 },
+          { kind: 'microbe', lon: -2, lat: 2, plate: -1, swim: true, size: 1.1 },
+          { kind: 'microbe', lon: 9, lat: 13, plate: -1, swim: true, size: 0.7 },
+          { kind: 'microbe', lon: -10, lat: 6, plate: -1, swim: true, size: 0.9 },
         ],
       },
       { id: 'oxygen', view: 'space', look: { oxygen: 1, glow: 0 } },
@@ -209,11 +210,11 @@ export const CHAPTERS: ChapterDef[] = [
         view: 'surface',
         focus: { lon: -18, lat: 2, plate: AF },
         critters: [
-          { emoji: '🪼', lon: -22, lat: 6, plate: AF, swim: true },
-          { emoji: '🐟', lon: -14, lat: -2, plate: AF, swim: true },
-          { emoji: '🦐', lon: -26, lat: -3, plate: AF, swim: true, size: 0.8 },
-          { emoji: '🐚', lon: -20, lat: 11, plate: AF, swim: true, size: 0.8 },
-          { emoji: '🐠', lon: -10, lat: 6, plate: AF, swim: true, size: 0.9 },
+          { kind: 'jellyfish', lon: -22, lat: 6, plate: AF, swim: true },
+          { kind: 'fish', lon: -14, lat: -2, plate: AF, swim: true },
+          { kind: 'shrimp', lon: -26, lat: -3, plate: AF, swim: true, size: 0.8 },
+          { kind: 'snail', lon: -20, lat: 11, plate: AF, swim: true, size: 0.8 },
+          { kind: 'clownfish', lon: -10, lat: 6, plate: AF, swim: true, size: 0.9 },
         ],
       },
       { id: 'sealifeGround', view: 'ground' },
@@ -223,11 +224,11 @@ export const CHAPTERS: ChapterDef[] = [
         focus: { lon: 18, lat: 4, plate: AF },
         look: { veg: 0.7 },
         critters: [
-          { emoji: '🌿', lon: 14, lat: 8, plate: AF },
-          { emoji: '🌳', lon: 22, lat: 2, plate: AF, size: 1.2 },
-          { emoji: '🦎', lon: 18, lat: -2, plate: AF },
-          { emoji: '🪲', lon: 25, lat: 9, plate: AF, size: 0.7 },
-          { emoji: '🌿', lon: 10, lat: 0, plate: AF, size: 0.8 },
+          { kind: 'fern', lon: 14, lat: 8, plate: AF },
+          { kind: 'tree', lon: 22, lat: 2, plate: AF, size: 1.2 },
+          { kind: 'lizard', lon: 18, lat: -2, plate: AF },
+          { kind: 'beetle', lon: 25, lat: 9, plate: AF, size: 0.7 },
+          { kind: 'fern', lon: 10, lat: 0, plate: AF, size: 0.8 },
         ],
       },
     ],
@@ -251,13 +252,13 @@ export const CHAPTERS: ChapterDef[] = [
         focus: { lon: -2, lat: 12, plate: AF },
         look: { drift: 1.2, veg: 1, arid: 0.3 },
         critters: [
-          { emoji: '🦕', lon: -6, lat: 18, plate: AF, size: 1.3 },
-          { emoji: '🦖', lon: 6, lat: 8, plate: AF, size: 1.2 },
-          { emoji: '🌴', lon: -12, lat: 10, plate: AF },
-          { emoji: '🦕', lon: -76, lat: 37, plate: NA, size: 1 },
-          { emoji: '🌴', lon: 12, lat: 16, plate: AF, size: 0.9 },
-          { emoji: '🦖', lon: -42, lat: -6, plate: SA, size: 0.9 },
-          { emoji: '🥚', lon: 2, lat: 18, plate: AF, size: 0.6 },
+          { kind: 'sauropod', lon: -6, lat: 18, plate: AF, size: 1.3 },
+          { kind: 'trex', lon: 6, lat: 8, plate: AF, size: 1.2 },
+          { kind: 'palm', lon: -12, lat: 10, plate: AF },
+          { kind: 'sauropod', lon: -76, lat: 37, plate: NA, size: 1 },
+          { kind: 'palm', lon: 12, lat: 16, plate: AF, size: 0.9 },
+          { kind: 'trex', lon: -42, lat: -6, plate: SA, size: 0.9 },
+          { kind: 'egg', lon: 2, lat: 18, plate: AF, size: 0.6 },
         ],
       },
       { id: 'dinosGround', view: 'ground' },
@@ -275,11 +276,11 @@ export const CHAPTERS: ChapterDef[] = [
         focus: { lon: 75, lat: 52, plate: EU },
         look: { drift: 1.99, iceLat: 56, glacier: 1, arid: 0, cloud: 0.5 },
         critters: [
-          { emoji: '🦣', lon: 70, lat: 50, plate: EU, size: 1.3 },
-          { emoji: '🦣', lon: 82, lat: 54, plate: EU, size: 1 },
-          { emoji: '🦌', lon: 76, lat: 46, plate: EU, size: 0.9 },
-          { emoji: '🌲', lon: 64, lat: 54, plate: EU },
-          { emoji: '🌲', lon: 88, lat: 48, plate: EU, size: 0.8 },
+          { kind: 'mammoth', lon: 70, lat: 50, plate: EU, size: 1.3 },
+          { kind: 'mammoth', lon: 82, lat: 54, plate: EU, size: 1 },
+          { kind: 'deer', lon: 76, lat: 46, plate: EU, size: 0.9 },
+          { kind: 'pine', lon: 64, lat: 54, plate: EU },
+          { kind: 'pine', lon: 88, lat: 48, plate: EU, size: 0.8 },
         ],
       },
       { id: 'iceageGround', view: 'ground' },
@@ -295,12 +296,12 @@ export const CHAPTERS: ChapterDef[] = [
         focus: { lon: 106, lat: 18, plate: EU },
         look: { drift: 2, iceLat: 72 },
         critters: [
-          { emoji: '👨‍👩‍👧', lon: 105.8, lat: 21, plate: EU, size: 1.1 },
-          { emoji: '🏠', lon: 100, lat: 15, plate: EU },
-          { emoji: '🌾', lon: 106, lat: 10.5, plate: EU, size: 0.9 },
-          { emoji: '🏙️', lon: 114, lat: 23, plate: EU, size: 1.2 },
-          { emoji: '🚢', lon: 112, lat: 13, plate: EU, size: 0.9, swim: true },
-          { emoji: '🛕', lon: 96, lat: 20, plate: EU, size: 0.9 },
+          { kind: 'family', lon: 105.8, lat: 21, plate: EU, size: 1.1 },
+          { kind: 'house', lon: 100, lat: 15, plate: EU },
+          { kind: 'rice', lon: 106, lat: 10.5, plate: EU, size: 0.9 },
+          { kind: 'city', lon: 114, lat: 23, plate: EU, size: 1.2 },
+          { kind: 'ship', lon: 112, lat: 13, plate: EU, size: 0.9, swim: true },
+          { kind: 'temple', lon: 96, lat: 20, plate: EU, size: 0.9 },
         ],
       },
       { id: 'todayGround', view: 'ground' },

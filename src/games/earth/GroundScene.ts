@@ -259,14 +259,18 @@ uniform float uDay;
 uniform float uRain;
 varying vec3 vW;
 float uNear;
+float uFw;
 ${FOG_GLSL}
+// Bỏ dần sóng nhỏ hơn cỡ một điểm ảnh (ở xa), tránh vằn sọc (răng cưa) trên mặt biển.
+float aa(float f) { return 1.0 - smoothstep(0.6, 2.4, f * uFw); }
 float wave(vec2 p) {
-  return sin(p.x * 0.35 + uTime * 1.1) * 0.5 + sin(p.y * 0.47 - uTime * 0.9 + p.x * 0.2) * 0.35
-    + sin((p.x + p.y) * 1.3 + uTime * 2.0) * 0.15 + sin((p.x - p.y) * 2.7 - uTime * 2.6) * 0.08
-    + sin(p.x * 6.1 + p.y * 3.3 + uTime * 4.0) * 0.03 * (1.0 + uRain) * uNear;
+  return sin(p.x * 0.35 + uTime * 1.1) * 0.5 * aa(0.35) + sin(p.y * 0.47 - uTime * 0.9 + p.x * 0.2) * 0.35 * aa(0.52)
+    + sin((p.x + p.y) * 1.3 + uTime * 2.0) * 0.15 * aa(1.84) + sin((p.x - p.y) * 2.7 - uTime * 2.6) * 0.08 * aa(3.8)
+    + sin(p.x * 6.1 + p.y * 3.3 + uTime * 4.0) * 0.03 * (1.0 + uRain) * uNear * aa(6.9);
 }
 void main() {
   vec2 p = vW.xz;
+  uFw = length(fwidth(vW.xz));
   float dist0 = length(cameraPosition - vW);
   uNear = 1.0 / (1.0 + dist0 * 0.08);
   float e = 0.15;
@@ -700,8 +704,12 @@ export function createGround(renderer: THREE.WebGLRenderer): GroundHandle {
         h = h * (1 - k) + rice.h * k
       }
       if (e.underwater) h = fbm(x * 0.03, z * 0.03, 3) * g.rough + smooth(d, 40, 120) * 14 * (0.5 + 0.5 * fbm(x * 0.01, z * 0.01, 2))
-      // Gò đất chỗ đứng xem.
-      h += e.perch * (1 - smooth(d, 3, 11))
+      // Gò đất chỗ đứng xem. Mép gò lồi lõm theo góc (không tròn đều), để không thành một đường cong trơn ở đáy màn hình.
+      if (e.perch > 0) {
+        const a = Math.atan2(x, -z)
+        const rim = 10 + fbm(Math.cos(a) * 1.6 + 5.3, Math.sin(a) * 1.6 - 2.1, 3) * 7
+        h += e.perch * (1 - smooth(d, 2.5, rim)) + (1 - smooth(d, 1, rim + 2)) * fbm(x * 0.35 + 9, z * 0.35, 2) * 0.35
+      }
       return h
     }
 
@@ -937,6 +945,42 @@ export function createGround(renderer: THREE.WebGLRenderer): GroundHandle {
         if (wet ? y < waterLevel + 0.3 && y > waterLevel - 1.1 : !under) return new THREE.Vector3(x, y, z)
       }
       return null
+    }
+
+    // Sỏi đá lổn nhổn quanh chỗ đứng (cận cảnh có chi tiết, che bớt mép gò).
+    if (!e.underwater) {
+      const pebbleGeo = track(new THREE.IcosahedronGeometry(1, 0))
+      const pebbleMat = track(new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.95 }))
+      const N = 90
+      const im = new THREE.InstancedMesh(pebbleGeo, pebbleMat, N)
+      const m4 = new THREE.Matrix4()
+      const q = new THREE.Quaternion()
+      const eul = new THREE.Euler()
+      const v = new THREE.Vector3()
+      const sc = new THREE.Vector3()
+      const cA = new THREE.Color(g.rock)
+      const cB = new THREE.Color(g.high)
+      const c = new THREE.Color()
+      let n = 0
+      for (let i = 0; i < N * 3 && n < N; i++) {
+        const a = r() * Math.PI * 2
+        const d = 2.2 + Math.pow(r(), 0.7) * 11
+        const x = Math.sin(a) * d
+        const z = -Math.cos(a) * d
+        const y = heightAt(x, z)
+        if (y < waterLevel + 0.05) continue
+        const s0 = (0.05 + Math.pow(r(), 3) * 0.32) * (0.7 + d * 0.04)
+        v.set(x, y + s0 * 0.05, z)
+        sc.set(s0 * (1 + r() * 0.6), s0 * (0.45 + r() * 0.35), s0 * (1 + r() * 0.6))
+        q.setFromEuler(eul.set(r() * 0.5, r() * Math.PI * 2, r() * 0.5))
+        im.setMatrixAt(n, m4.compose(v, q, sc))
+        im.setColorAt(n, c.copy(cA).lerp(cB, r() * 0.7).multiplyScalar(0.85 + r() * 0.35))
+        n++
+      }
+      im.count = n
+      im.castShadow = true
+      im.receiveShadow = true
+      W.add(im)
     }
 
     // Cây cỏ vẽ bằng code.

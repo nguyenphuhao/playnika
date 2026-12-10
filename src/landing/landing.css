@@ -27,6 +27,11 @@ html:has(.ld) {
   margin: 0;
 }
 
+/* Chữ trong nút không xuống dòng (nút "Cho bé chơi ngay" từng gãy đôi trên điện thoại). */
+.ld .pn-btn {
+  white-space: nowrap;
+}
+
 /* Thanh trên cùng */
 .ld-nav {
   position: sticky;
@@ -58,6 +63,7 @@ html:has(.ld) {
   color: var(--pn-night);
   font-weight: 700;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .ld-links a:hover {
@@ -70,14 +76,50 @@ html:has(.ld) {
   gap: var(--pn-space-3);
 }
 
-/* Điện thoại: ẩn link mục, giữ nút ngôn ngữ và nút chơi. */
-@media (max-width: 760px) {
-  .ld-links {
-    display: none;
+/* Máy tính bảng, điện thoại: link mục xuống hàng thứ hai (vuốt ngang nếu thiếu chỗ), không bị gãy chữ hay ẩn đi. */
+@media (max-width: 1080px) {
+  .ld-nav {
+    flex-wrap: wrap;
+    row-gap: var(--pn-space-2);
   }
 
   .ld-nav-actions {
     margin-left: auto;
+  }
+
+  .ld-links {
+    order: 3;
+    flex: 1 0 100%;
+    gap: var(--pn-space-2);
+    margin: 0 calc(-1 * var(--pn-space-3));
+    padding: 0 var(--pn-space-3);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .ld-links::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ld-links a {
+    padding: var(--pn-space-2) var(--pn-space-3);
+    border-radius: var(--pn-radius-pill);
+    font-size: 0.9375rem;
+  }
+
+  .ld-links a:active {
+    background: var(--pn-sky-soft);
+  }
+
+  .ld-section {
+    scroll-margin-top: 130px;
+  }
+}
+
+@media (max-width: 760px) {
+  .ld-nav {
+    padding-left: max(var(--pn-space-4), env(safe-area-inset-left));
+    padding-right: max(var(--pn-space-4), env(safe-area-inset-right));
   }
 
   .ld-brand {
@@ -85,9 +127,30 @@ html:has(.ld) {
   }
 }
 
+/* Điện thoại nhỏ: chỉ giữ biểu tượng logo, nút ngôn ngữ và nút chơi gọn lại cho vừa một hàng. */
 @media (max-width: 420px) {
+  .ld-nav-actions {
+    gap: var(--pn-space-2);
+  }
+
+  .ld-brand .pn-wordmark {
+    font-size: 0;
+  }
+
+  .ld-brand .pn-wordmark svg {
+    width: 40px;
+    height: 40px;
+  }
+
+  .ld-nav .lang-toggle button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   .ld-nav-play {
-    display: none;
+    min-height: 44px;
+    padding: 0 var(--pn-space-4);
+    font-size: 0.9375rem;
   }
 }
 
@@ -146,6 +209,28 @@ html:has(.ld) {
   }
 }
 
+/* Điện thoại: hình nhỏ lại để tiêu đề và nút chơi hiện ngay màn hình đầu. */
+@media (max-width: 600px) {
+  .ld-hero {
+    gap: var(--pn-space-4);
+    padding: var(--pn-space-4) var(--pn-space-4) var(--pn-space-6);
+  }
+
+  .ld-hero-art {
+    max-width: 220px;
+  }
+
+  .ld-hero p {
+    font-size: 1.0625rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .ld-actions .pn-btn {
+    flex: 1 1 100%;
+  }
+}
+
 /* Các mục */
 .ld-section {
   max-width: 1200px;
@@ -169,14 +254,32 @@ html:has(.ld) {
   color: var(--pn-slate);
 }
 
+@media (max-width: 600px) {
+  .ld-section {
+    padding: var(--pn-space-6) var(--pn-space-4);
+  }
+
+  .ld-section-head {
+    margin-bottom: var(--pn-space-5);
+  }
+}
+
 /* Danh sách trò */
 .ld-games {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   gap: var(--pn-space-4);
 }
 
+.ld-games > li {
+  display: flex;
+}
+
 .ld-game {
+  flex: 1;
   display: flex;
   align-items: flex-start;
   gap: var(--pn-space-4);
@@ -221,6 +324,23 @@ html:has(.ld) {
   height: 72px;
 }
 
+@media (max-width: 420px) {
+  .ld-game {
+    gap: var(--pn-space-3);
+    padding: var(--pn-space-3);
+  }
+
+  .ld-game-icon {
+    width: 72px;
+    height: 72px;
+  }
+
+  .ld-game-icon svg {
+    width: 58px;
+    height: 58px;
+  }
+}
+
 .ld-game-text {
   display: flex;
   flex-direction: column;
@@ -245,11 +365,40 @@ html:has(.ld) {
   line-height: 1.5;
 }
 
-/* Phụ huynh */
+/* Phụ huynh: 5 thẻ. Màn rộng 5 cột; máy tính bảng 3 + 2 thẻ (lưới 6 cột) để không lẻ một thẻ ở hàng cuối; điện thoại 1 cột. */
 .ld-facts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--pn-space-4);
+}
+
+@media (max-width: 1100px) {
+  .ld-facts {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .ld-fact {
+    grid-column: span 2;
+  }
+
+  .ld-fact:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+
+@media (max-width: 600px) {
+  .ld-facts {
+    grid-template-columns: 1fr;
+    gap: var(--pn-space-3);
+  }
+
+  .ld-fact,
+  .ld-fact:nth-child(n + 4) {
+    grid-column: auto;
+  }
 }
 
 .ld-fact {
@@ -309,6 +458,17 @@ html:has(.ld) {
   }
 }
 
+@media (max-width: 600px) {
+  .ld-cta {
+    margin: var(--pn-space-6) var(--pn-space-4) 0;
+    padding: var(--pn-space-6) var(--pn-space-5);
+  }
+
+  .ld-cta .pn-btn {
+    flex: 1 1 100%;
+  }
+}
+
 /* Chân trang */
 .ld-footer {
   max-width: 1200px;
@@ -321,6 +481,12 @@ html:has(.ld) {
   padding: var(--pn-space-7) var(--pn-space-5) max(var(--pn-space-7), env(safe-area-inset-bottom));
   color: var(--pn-slate);
   font-size: var(--pn-text-small);
+}
+
+@media (max-width: 600px) {
+  .ld-footer {
+    padding-inline: var(--pn-space-4);
+  }
 }
 
 .ld-footer .pn-wordmark {
@@ -534,4 +700,44 @@ html:has(.ld) {
 .ld-ideas p {
   margin-top: var(--pn-space-2);
   color: var(--pn-slate);
+}
+
+/* Thẻ ủng hộ (dưới thẻ góp ý tưởng): viền Nắng, nút Nắng chữ Đêm cho khác màu thẻ ý tưởng. */
+.ld-donate {
+  margin-top: var(--pn-space-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pn-space-5);
+  padding: var(--pn-space-6);
+  border: 2px solid var(--pn-sun);
+  box-shadow: var(--pn-shadow-soft);
+}
+
+.ld-donate h2 {
+  font-size: var(--pn-text-h2);
+}
+
+.ld-donate p {
+  max-width: 36em;
+  margin-top: var(--pn-space-2);
+  color: var(--pn-slate);
+}
+
+.ld-donate-btn {
+  flex: none;
+}
+
+/* Điện thoại: hai thẻ góp ý tưởng, ủng hộ bớt lề, nút trải hết chiều ngang cho dễ bấm. */
+@media (max-width: 520px) {
+  .ld-ideas,
+  .ld-donate {
+    padding: var(--pn-space-5);
+  }
+
+  .ld-ideas .pn-btn,
+  .ld-donate .pn-btn {
+    flex: 1 1 100%;
+  }
 }

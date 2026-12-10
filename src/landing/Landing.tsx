@@ -39,7 +39,7 @@ export function Landing({
         <a href="/" className="ld-brand" aria-label="Playnika">
           <Wordmark />
         </a>
-        <nav className="ld-links">
+        <nav className="ld-links" aria-label={l.navLabel}>
           <a href="#games">{l.navGames}</a>
           <a href="#parents">{l.navParents}</a>
           <a href="/ideas" onClick={inApp(onIdeas)}>
@@ -86,34 +86,36 @@ export function Landing({
             <h2>{l.gamesTitle}</h2>
             <p>{l.gamesText}</p>
           </div>
-          <div className="ld-games">
+          <ul className="ld-games">
             {GAMES.map((g) => (
-              <a key={g.id} href={`/games/${g.id}`} className="ld-game" onClick={inApp(() => onOpenGame(g.id))}>
-                <span className="ld-game-icon" style={{ background: g.color }}>
-                  {g.icon}
-                </span>
-                <span className="ld-game-text">
-                  <span className="ld-game-name">{t.games[g.id]}</span>
-                  <span className="ld-game-desc">{gameDescription(g.id, lang)}</span>
-                </span>
-              </a>
+              <li key={g.id}>
+                <a href={`/games/${g.id}`} className="ld-game" onClick={inApp(() => onOpenGame(g.id))}>
+                  <span className="ld-game-icon" style={{ background: g.color }}>
+                    {g.icon}
+                  </span>
+                  <span className="ld-game-text">
+                    <span className="ld-game-name">{t.games[g.id]}</span>
+                    <span className="ld-game-desc">{gameDescription(g.id, lang)}</span>
+                  </span>
+                </a>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
 
         <section id="parents" className="ld-section">
           <div className="ld-section-head">
             <h2>{l.parentsTitle}</h2>
           </div>
-          <div className="ld-facts">
+          <ul className="ld-facts">
             {l.facts.map((f, i) => (
-              <div key={f.title} className="pn-card ld-fact">
+              <li key={f.title} className="pn-card ld-fact">
                 <span className="ld-fact-dot" data-tone={i % 3} aria-hidden="true" />
                 <h3>{f.title}</h3>
                 <p>{f.text}</p>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
           <div className="pn-card ld-ideas">
             <div>
               <h2>{t.ideas.ctaTitle}</h2>
@@ -121,6 +123,15 @@ export function Landing({
             </div>
             <a href="/ideas" className="pn-btn pn-btn-secondary" onClick={inApp(onIdeas)}>
               {t.ideas.nav}
+            </a>
+          </div>
+          <div className="pn-card ld-donate">
+            <div>
+              <h2>{l.donateTitle}</h2>
+              <p>{l.donateText}</p>
+            </div>
+            <a href="/ung-ho" className="pn-btn pn-btn-sun pn-btn-lg ld-donate-btn" onClick={inApp(onDonate)}>
+              {l.donateButton}
             </a>
           </div>
         </section>

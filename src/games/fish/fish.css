@@ -392,6 +392,40 @@
   font-weight: 800;
 }
 
+/* Bị ăn: mất 10 con đã ăn ("−10" kèm hình cá), nảy nhẹ sau khi thẻ hiện. */
+.fi-lost-minus {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 16px;
+  border-radius: 999px;
+  background: #c62828;
+  border: 3px solid #fff;
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 900;
+  animation: fi-minus-pop 0.5s 0.35s ease both;
+}
+
+.fi-lost-minus svg {
+  width: 38px;
+  height: 26px;
+}
+
+@keyframes fi-minus-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  70% {
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 /* Qua màn: dấu tích nảy lên giữa màn hình. */
 .game-screen.immersive .game-body .g-game.fi-game > .fi-clear {
   position: absolute;
