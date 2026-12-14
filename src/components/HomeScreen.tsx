@@ -1,5 +1,5 @@
 import { useLanguage } from '../i18n/useLanguage'
-import { GAMES, type GameId } from '../games/registry'
+import { GAMES, SCIENCE_PATH, type GameId } from '../games/registry'
 import { trophyCount } from '../games/shared/session'
 import { BOOKS } from '../stories/books'
 import { FILMS } from '../stories/films'
@@ -9,6 +9,7 @@ import { HenryCarCover } from '../stories/henry-car/Cover'
 import { StoryCover } from '../stories/StoryCover'
 import { LanguageToggle } from './LanguageToggle'
 import { PullToRefresh } from './PullToRefresh'
+import { ScienceMap } from './ScienceMap'
 
 export type HomeTab = 'stories' | 'games'
 
@@ -91,8 +92,10 @@ export function HomeScreen({
           ))}
         </div>
       ) : (
-        <div className="game-grid" role="tabpanel">
-          {GAMES.map((g) => (
+        <div role="tabpanel">
+        <ScienceMap onOpenGame={onOpenGame} />
+        <div className="game-grid">
+          {GAMES.filter((g) => !SCIENCE_PATH.includes(g.id)).map((g) => (
             <button key={g.id} type="button" className="game-tile" style={{ background: g.color }} onClick={() => onOpenGame(g.id)}>
               <span className="game-icon">{g.icon}</span>
               <span className="game-name">{t.games[g.id]}</span>
@@ -103,6 +106,7 @@ export function HomeScreen({
               )}
             </button>
           ))}
+        </div>
         </div>
       )}
     </main>

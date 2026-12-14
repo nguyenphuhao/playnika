@@ -402,3 +402,6 @@ export const GAMES: GameDef[] = [
   { id: 'letters', color: '#f8bbd0', icon: lettersIcon, component: LettersGame, immersive: true },
   { id: 'numbers', color: '#b2ebf2', icon: numbersIcon, component: NumbersGame, immersive: true },
 ]
+
+/** Các trạm trên bản đồ "Khoa học" của trang /play, theo thứ tự đường đi. Các trò này không hiện trong lưới. */
+export const SCIENCE_PATH: GameId[] = ['earth', 'weather', 'globe']

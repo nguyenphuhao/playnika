@@ -47,6 +47,9 @@ export const strings = {
       stories: 'Truyện',
       games: 'Trò chơi',
     },
+    sections: {
+      science: 'Khoa học',
+    },
     globe: {
       tap: 'Bé chạm vào một nước trên quả địa cầu nhé!',
       ask: 'Đây là {name}. Lá cờ nào là cờ {name}?',
@@ -648,6 +651,9 @@ export const strings = {
     tabs: {
       stories: 'Stories',
       games: 'Games',
+    },
+    sections: {
+      science: 'Science',
     },
     globe: {
       tap: 'Tap a country on the globe!',
