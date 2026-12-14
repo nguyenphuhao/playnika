@@ -82,6 +82,10 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     vi: 'Bé vuốt để lăn bóng bowling trên đường lăn 3D ngoài vườn, đổ 10 ki trắng sọc đỏ và nghe đếm số ki đổ.',
     en: 'Swipe to roll a bowling ball down a 3D garden lane, knock over 10 pins and hear how many fell.',
   },
+  buddies: {
+    vi: 'Bé là bạn khối số nhỏ chạy qua đồi cỏ 3D, cứu các viên khối bị nhốt trong bong bóng và ghép lại để lớn dần từ Một tới Mười: chạm để nhảy, chạm bạn khối để bám lên bậc hay nằm làm cầu qua hố, học đếm và so sánh độ dài.',
+    en: 'Play a little number block running across 3D hills: rescue the blocks trapped in bubbles and join them to grow from One to Ten. Tap to jump, tap your buddy to climb steps or lie down as a bridge, and learn counting and comparing lengths.',
+  },
   blocks: {
     vi: 'Bé xếp bảy viên gạch hình chữ I, O, T, S, Z, J, L đang rơi trên bảng 3D: chạm vào viên gạch rồi kéo sang trái phải, chạm nhanh để xoay, vuốt xuống để thả, xếp đầy hàng ngang để hàng biến mất, phá kỷ lục của mình.',
     en: 'Stack the seven falling I, O, T, S, Z, J and L blocks on a 3D board: touch a block and drag it, tap to turn, swipe down to drop, fill rows to clear them and beat your record.',

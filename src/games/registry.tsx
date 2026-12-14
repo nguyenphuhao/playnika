@@ -5,6 +5,7 @@ import { AddingGame } from './adding/AddingGame'
 import { BasketballGame } from './basketball/BasketballGame'
 import { BlocksGame } from './blocks/BlocksGame'
 import { BowlingGame } from './bowling/BowlingGame'
+import { BuddiesGame } from './buddies/BuddiesGame'
 import { ColorsGame } from './colors/ColorsGame'
 import { BrickGame } from './bricks/BrickGame'
 import { CompareGame } from './compare/CompareGame'
@@ -26,7 +27,7 @@ import { TracingGame } from './tracing/TracingGame'
 import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space' | 'basketball' | 'blocks' | 'fish' | 'eggs' | 'race'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space' | 'basketball' | 'blocks' | 'fish' | 'eggs' | 'race' | 'buddies'
 
 export type GameDef = {
   id: GameId
@@ -359,6 +360,24 @@ const eggsIcon = (
 )
 
 // Biểu tượng trò xếp gạch rơi: bảng có vài ô gạch đã xếp, một viên chữ L đang rơi xuống.
+const buddiesIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="14" y="58" width="22" height="22" rx="6" fill="#5fd3b0" />
+    <rect x="40" y="36" width="22" height="22" rx="6" fill="#a98be0" />
+    <rect x="40" y="58" width="22" height="22" rx="6" fill="#a98be0" />
+    <rect x="66" y="14" width="22" height="22" rx="6" fill="#f27ba6" />
+    <rect x="66" y="36" width="22" height="22" rx="6" fill="#f27ba6" />
+    <rect x="66" y="58" width="22" height="22" rx="6" fill="#f27ba6" />
+    <circle cx="22" cy="66" r="2.6" fill="#1d2433" />
+    <circle cx="29" cy="66" r="2.6" fill="#1d2433" />
+    <circle cx="48" cy="44" r="2.6" fill="#1d2433" />
+    <circle cx="55" cy="44" r="2.6" fill="#1d2433" />
+    <circle cx="74" cy="22" r="2.6" fill="#1d2433" />
+    <circle cx="81" cy="22" r="2.6" fill="#1d2433" />
+    <rect x="8" y="80" width="86" height="6" rx="3" fill="#7fcf5f" />
+  </svg>
+)
+
 const blocksIcon = (
   <svg viewBox="0 0 100 100" aria-hidden="true">
     <rect x="18" y="8" width="64" height="84" rx="8" fill="#ede7ff" stroke="#7c6cf0" strokeWidth="4" />
@@ -377,6 +396,7 @@ const blocksIcon = (
 )
 
 export const GAMES: GameDef[] = [
+  { id: 'buddies', color: '#d6f0ff', icon: buddiesIcon, component: BuddiesGame, immersive: true },
   { id: 'race', color: '#dcedc8', icon: raceIcon, component: RaceGame, immersive: true },
   { id: 'eggs', color: '#fff3c4', icon: eggsIcon, component: EggGame, immersive: true },
   { id: 'blocks', color: '#e1d8ff', icon: blocksIcon, component: BlocksGame, immersive: true },

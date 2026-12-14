@@ -1,0 +1,338 @@
+/* Trò "Khối số vui": cảnh phủ kín màn hình (khung .game-screen.immersive). Bản đồ chọn màn, thẻ điểm, thẻ kết quả,
+   thẻ tải và thẻ báo lỗi dùng kính mờ (.glass trong src/games/shared/glass.css, theo AGENTS.md).
+   Khung chứa nút để pointer-events: none, chỉ nút bấm được mới nhận chạm. */
+.bd-game {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, #6bb8ff 0%, #bfe3ff 62%, #fff1c2 100%);
+}
+
+.bd-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+}
+
+.bd-chip-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 28%;
+  font-family: var(--pn-font-display, sans-serif);
+  font-weight: 800;
+  font-size: 1.15rem;
+  text-shadow: none;
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 55%),
+    inset 0 -3px 0 rgb(0 0 0 / 15%);
+}
+
+/* ---------- Thẻ điểm: dưới thanh trên ---------- */
+.bd-hud {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--imm-pad-top, max(14px, env(safe-area-inset-top))) + var(--imm-btn, 64px) + 8px);
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.bd-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bd-pill b {
+  display: inline-block;
+  min-width: 1.2em;
+  text-align: center;
+  font-weight: 800;
+}
+
+.bd-pill b.pop {
+  animation: bd-pop 0.45s ease;
+}
+
+.bd-dim {
+  opacity: 0.8;
+  font-size: 1rem;
+}
+
+.bd-map-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  min-width: 48px;
+  justify-content: center;
+  padding: 4px 12px;
+}
+
+@keyframes bd-pop {
+  40% {
+    transform: scale(1.5);
+  }
+}
+
+/* ---------- Bản đồ chọn màn: chín ô tròn xếp zigzag như con đường ---------- */
+.bd-map {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 55%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 10px;
+  width: min(820px, calc(100% - 32px));
+  pointer-events: none;
+}
+
+.bd-map-item {
+  display: flex;
+  justify-content: center;
+  transform: translateY(calc(sin(var(--i) * 1.3rad) * 34px));
+}
+
+.bd-node {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 1.4rem;
+  animation: bd-node-in 0.4s ease-out backwards;
+  animation-delay: calc(var(--i) * 50ms);
+}
+
+.bd-node small {
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.bd-node:not(.locked):active {
+  transform: scale(0.94);
+}
+
+.bd-node.locked {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.bd-node.done {
+  box-shadow:
+    var(--glass-shadow),
+    0 0 0 3px rgb(255 210 63 / 85%);
+}
+
+@keyframes bd-node-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* Màn dọc hẹp: bản đồ xếp 3 cột, ba hàng. */
+@media (max-aspect-ratio: 1/1) {
+  .bd-map {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 22px 14px;
+    width: min(340px, calc(100% - 32px));
+  }
+
+  .bd-map-item {
+    transform: translateY(calc(sin(var(--i) * 2.1rad) * 16px));
+  }
+}
+
+/* ---------- Thẻ kết quả khi hết màn ---------- */
+.bd-result {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(340px, calc(100% - 48px));
+  padding: 22px 22px 20px;
+  border-radius: 26px;
+  text-align: center;
+  animation: bd-in 0.35s ease-out;
+}
+
+.bd-result-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.bd-result-score {
+  font-size: 1.2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bd-result-best {
+  font-size: 0.95rem;
+  opacity: 0.95;
+}
+
+.bd-result-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+@keyframes bd-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -40%) scale(0.9);
+  }
+}
+
+.bd-btn {
+  min-height: 52px;
+  padding: 10px 22px;
+  border: none;
+  border-radius: 999px;
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow);
+  color: #fff;
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 800;
+  text-shadow: var(--glass-text-shadow);
+  cursor: pointer;
+}
+
+.bd-btn-ghost {
+  background: rgb(255 255 255 / 18%);
+  border: 1px solid rgb(255 255 255 / 45%);
+}
+
+/* ---------- Màn hình tải ---------- */
+.bd-loading {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(320px, calc(100% - 48px));
+  padding: 20px 22px 18px;
+  border-radius: 24px;
+  text-align: center;
+}
+
+/* Ba bạn khối nhỏ nhảy lần lượt. */
+.bd-loading-icon {
+  display: flex;
+  gap: 8px;
+  height: 46px;
+  align-items: flex-end;
+}
+
+.bd-loading-icon i {
+  width: 22px;
+  border-radius: 6px;
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 60%),
+    0 2px 4px rgb(0 0 0 / 25%);
+  animation: bd-hop 1.2s ease-in-out infinite;
+}
+
+.bd-loading-icon i:nth-child(1) {
+  height: 14px;
+}
+
+.bd-loading-icon i:nth-child(2) {
+  height: 26px;
+  animation-delay: 0.2s;
+}
+
+.bd-loading-icon i:nth-child(3) {
+  height: 38px;
+  animation-delay: 0.4s;
+}
+
+@keyframes bd-hop {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-8px);
+  }
+}
+
+.bd-loading-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.bd-bar {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 22%);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 30%);
+  overflow: hidden;
+}
+
+.bd-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ffd54f, #ff9800);
+  transition: width 0.3s ease-out;
+}
+
+.bd-loading-step {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+
+.bd-error {
+  font-size: 0.7rem;
+  font-weight: 500;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bd-loading-icon i,
+  .bd-pill b.pop,
+  .bd-result,
+  .bd-node {
+    animation: none;
+  }
+}
