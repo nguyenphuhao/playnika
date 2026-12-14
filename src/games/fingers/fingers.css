@@ -1,0 +1,63 @@
+/* Trò "Cộng ngón tay" */
+
+/* Ngón tay giơ lên từ lòng bàn tay khi sang câu mới */
+.fg-raise {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: fg-raise 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes fg-raise {
+  from {
+    transform: scaleY(0.3);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* Số đếm bật lên trên đầu ngón */
+.fg-badge {
+  animation: fg-pop 0.35s ease both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes fg-pop {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+/* Trả lời đúng: hai bàn tay nhảy lên, lắc qua lại */
+.fg-dance {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: fg-dance 0.6s ease-in-out 3;
+}
+
+@keyframes fg-dance {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  25% {
+    transform: translateY(-14px) rotate(-8deg);
+  }
+  75% {
+    transform: translateY(-14px) rotate(8deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fg-raise,
+  .fg-badge,
+  .fg-dance {
+    animation: none;
+  }
+}

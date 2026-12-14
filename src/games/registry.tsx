@@ -12,6 +12,7 @@ import { CompareGame } from './compare/CompareGame'
 import { CountingGame } from './counting/CountingGame'
 import { EarthGame } from './earth/EarthGame'
 import { EggGame } from './eggs/EggGame'
+import { FingersGame } from './fingers/FingersGame'
 import { FishGame } from './fish/FishGame'
 import { FlagBuilderGame } from './flag-builder/FlagBuilderGame'
 import { MemoryGame } from './memory/MemoryGame'
@@ -27,7 +28,7 @@ import { TracingGame } from './tracing/TracingGame'
 import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space' | 'basketball' | 'blocks' | 'fish' | 'eggs' | 'race' | 'buddies'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'fingers' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space' | 'basketball' | 'blocks' | 'fish' | 'eggs' | 'race' | 'buddies'
 
 export type GameDef = {
   id: GameId
@@ -193,6 +194,22 @@ const addingIcon = (
     <circle cx="50" cy="50" r="11" fill="#ffb300" />
     <path d="M44 50 H56 M50 44 V56" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
     <text x="50" y="90" textAnchor="middle" fontSize="20" fontWeight="800" fill="#5d4037">1+1</text>
+  </svg>
+)
+
+// Biểu tượng trò cộng ngón tay: hai bàn tay giơ ngón và dấu cộng.
+const fingersIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="9" y="22" width="7" height="22" rx="3.5" fill="#ffcc99" stroke="#e8a878" strokeWidth="1.5" />
+    <rect x="17" y="18" width="7" height="26" rx="3.5" fill="#ffcc99" stroke="#e8a878" strokeWidth="1.5" />
+    <rect x="7" y="38" width="28" height="26" rx="11" fill="#ffcc99" stroke="#e8a878" strokeWidth="1.5" />
+    <rect x="9" y="60" width="24" height="12" rx="5" fill="#42a5f5" />
+    <rect x="76" y="18" width="7" height="26" rx="3.5" fill="#ffcc99" stroke="#e8a878" strokeWidth="1.5" />
+    <rect x="65" y="38" width="28" height="26" rx="11" fill="#ffcc99" stroke="#e8a878" strokeWidth="1.5" />
+    <rect x="67" y="60" width="24" height="12" rx="5" fill="#ec407a" />
+    <circle cx="50" cy="46" r="10" fill="#ffb300" />
+    <path d="M45 46 H55 M50 41 V51" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" />
+    <text x="50" y="94" textAnchor="middle" fontSize="20" fontWeight="800" fill="#5d4037">2+1</text>
   </svg>
 )
 
@@ -418,7 +435,11 @@ export const GAMES: GameDef[] = [
   { id: 'shapes', color: '#c8e6c9', icon: shapesIcon, component: ShapesGame, immersive: true },
   { id: 'compare', color: '#bbdefb', icon: compareIcon, component: CompareGame, immersive: true },
   { id: 'adding', color: '#dcedc8', icon: addingIcon, component: AddingGame, immersive: true },
+  { id: 'fingers', color: '#ffe0b2', icon: fingersIcon, component: FingersGame, immersive: true },
   { id: 'tracing', color: '#ffecb3', icon: tracingIcon, component: TracingGame, immersive: true },
   { id: 'letters', color: '#f8bbd0', icon: lettersIcon, component: LettersGame, immersive: true },
   { id: 'numbers', color: '#b2ebf2', icon: numbersIcon, component: NumbersGame, immersive: true },
 ]
+
+/** Các trạm trên bản đồ "Khoa học" của trang /play, theo thứ tự đường đi. Các trò này không hiện trong lưới. */
+export const SCIENCE_PATH: GameId[] = ['earth', 'weather', 'globe']

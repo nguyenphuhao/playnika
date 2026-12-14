@@ -98,6 +98,10 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     vi: 'Bé đếm táo trên hai đĩa rồi chọn kết quả, làm quen phép cộng trong phạm vi 10.',
     en: 'Count the apples on two plates and pick the answer to learn adding up to 10.',
   },
+  fingers: {
+    vi: 'Bé đếm ngón tay đang giơ trên hai bàn tay rồi chọn kết quả, làm quen phép cộng bằng ngón tay trong phạm vi 10.',
+    en: 'Count the raised fingers on two hands and pick the answer to learn adding on your fingers up to 10.',
+  },
   compare: {
     vi: 'Bé chọn giỏ có nhiều hơn hoặc ít hơn.',
     en: 'Pick the basket with more, or with fewer.',

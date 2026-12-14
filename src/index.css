@@ -395,3 +395,129 @@ html.ptr-enabled body {
     transform: rotate(360deg);
   }
 }
+
+/* Bản đồ đường đi "Khoa học" (ScienceMap): các trạm tròn nối nhau bằng con đường chữ S. */
+.sci-map {
+  --sci-row: clamp(150px, min(42vw, 21vh), 220px);
+  --sci-disc: clamp(96px, min(26vw, 16vh), 140px);
+  margin-top: 20px;
+  padding: 16px 16px 24px;
+  border-radius: var(--pn-radius-lg);
+  background:
+    radial-gradient(circle at 12% 18%, rgb(255 255 255 / 90%) 0 22px, transparent 23px),
+    radial-gradient(circle at 20% 16%, rgb(255 255 255 / 90%) 0 30px, transparent 31px),
+    radial-gradient(circle at 86% 62%, rgb(255 255 255 / 80%) 0 20px, transparent 21px),
+    radial-gradient(circle at 92% 60%, rgb(255 255 255 / 80%) 0 26px, transparent 27px),
+    linear-gradient(180deg, var(--pn-sky-soft), #e8f6e4);
+  box-shadow: var(--pn-shadow-press);
+}
+
+.sci-map-title {
+  margin: 0;
+  font-family: var(--pn-font-display);
+  font-size: var(--pn-text-h2);
+  font-weight: 800;
+  color: var(--pn-night);
+}
+
+.sci-map-path {
+  position: relative;
+  max-width: 640px;
+  margin: 12px auto 0;
+}
+
+.sci-map-road {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+}
+
+.sci-map-road path {
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sci-map-road-edge {
+  stroke: rgb(15 35 66 / 12%);
+  stroke-width: 34px;
+}
+
+.sci-map-road-fill {
+  stroke: #fff6dc;
+  stroke-width: 28px;
+}
+
+.sci-map-road-dash {
+  stroke: var(--pn-sun);
+  stroke-width: 5px;
+  stroke-dasharray: 2 16;
+}
+
+.sci-station {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 46%;
+  padding: 0;
+  background: none;
+  transform: translate(-50%, calc(var(--sci-disc) / -2));
+}
+
+.sci-station-disc {
+  display: grid;
+  place-items: center;
+  width: var(--sci-disc);
+  height: var(--sci-disc);
+  border-radius: 50%;
+  background: var(--sci-color);
+  border: 6px solid var(--pn-white);
+  box-shadow: 0 8px 0 rgb(15 35 66 / 16%);
+  transition: transform 0.1s, box-shadow 0.1s;
+  animation: sci-bob 3s ease-in-out infinite;
+}
+
+.sci-station:nth-of-type(2n) .sci-station-disc {
+  animation-delay: -1.5s;
+}
+
+.sci-station:active .sci-station-disc {
+  transform: translateY(6px);
+  box-shadow: 0 2px 0 rgb(15 35 66 / 16%);
+  animation: none;
+}
+
+.sci-station-icon svg {
+  width: calc(var(--sci-disc) * 0.72);
+  height: calc(var(--sci-disc) * 0.72);
+}
+
+.sci-station-name {
+  padding: 4px 12px;
+  border-radius: var(--pn-radius-pill);
+  background: var(--pn-white);
+  color: var(--pn-night);
+  font-family: var(--pn-font-display);
+  font-size: clamp(1rem, 3.8vw, 1.3rem);
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 3px 0 rgb(15 35 66 / 10%);
+}
+
+@keyframes sci-bob {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sci-station-disc {
+    animation: none;
+  }
+}
