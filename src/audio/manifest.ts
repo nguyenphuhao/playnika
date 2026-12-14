@@ -23,6 +23,8 @@ export const AUDIO_KEYS: string[] = [
   'compare-less',
   'adding-intro',
   'adding-ask',
+  'fingers-intro',
+  'fingers-ask',
   'math-plus',
   'math-equals',
   'write-pick-letter',

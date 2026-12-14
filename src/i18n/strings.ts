@@ -31,6 +31,7 @@ export const strings = {
       globe: 'Quả địa cầu tìm cờ',
       memory: 'Lật thẻ tìm cặp',
       adding: 'Phép cộng',
+      fingers: 'Cộng ngón tay',
       weather: 'Thời tiết vui',
       earth: 'Trái Đất ra đời',
       bricks: 'Lắp gạch 3D',
@@ -406,6 +407,10 @@ export const strings = {
       intro: 'Bé chạm đếm hết táo nhé!',
       ask: 'Tất cả có mấy quả táo?',
     },
+    fingers: {
+      intro: 'Bé chạm đếm ngón tay nhé!',
+      ask: 'Tất cả có mấy ngón tay?',
+    },
     compare: {
       more: 'Giỏ nào có nhiều hơn?',
       less: 'Giỏ nào có ít hơn?',
@@ -636,6 +641,7 @@ export const strings = {
       globe: 'Flag globe',
       memory: 'Memory match',
       adding: 'Adding',
+      fingers: 'Finger adding',
       weather: 'Weather play',
       earth: 'How Earth began',
       bricks: '3D brick builder',
@@ -1010,6 +1016,10 @@ export const strings = {
     adding: {
       intro: 'Tap to count all the apples!',
       ask: 'How many apples are there in all?',
+    },
+    fingers: {
+      intro: 'Tap to count the fingers!',
+      ask: 'How many fingers are there in all?',
     },
     compare: {
       more: 'Which basket has more?',
