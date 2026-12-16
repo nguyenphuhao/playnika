@@ -33,11 +33,11 @@ export function metal(color: string, rough = 0.3): THREE.MeshStandardMaterial {
 }
 
 /** Tự sáng, không chịu ánh sáng (cửa sổ, đèn, sao, ước mơ). */
-export function glow(color: string, opacity = 1, additive = false): THREE.MeshBasicMaterial {
-  const key = `g|${color}|${opacity}|${additive}`
+export function glow(color: string, opacity = 1, additive = false, fog = !additive): THREE.MeshBasicMaterial {
+  const key = `g|${color}|${opacity}|${additive}|${fog}`
   let m = mats.get(key) as THREE.MeshBasicMaterial | undefined
   if (!m) {
-    m = new THREE.MeshBasicMaterial({ color, transparent: opacity < 1 || additive, opacity, depthWrite: !additive && opacity >= 1, fog: !additive })
+    m = new THREE.MeshBasicMaterial({ color, transparent: opacity < 1 || additive, opacity, depthWrite: !additive && opacity >= 1, fog })
     if (additive) m.blending = THREE.AdditiveBlending
     mats.set(key, m)
   }

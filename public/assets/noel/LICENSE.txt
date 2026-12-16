@@ -1,0 +1,1 @@
+cover.jpg: ảnh chụp từ phim 3D "Ông già Noel đi thu ước mơ" (src/stories/noel/), nhân vật và cảnh vẽ bằng code trong dự án.

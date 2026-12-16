@@ -11,7 +11,9 @@ export type Sky = { top: string; mid: string; bottom: string }
 export const NIGHT: Sky = { top: '#0b1a3d', mid: '#1f3f7a', bottom: '#4f6fae' }
 export const DAWN: Sky = { top: '#5d7fd1', mid: '#f7a6b9', bottom: '#ffd59a' }
 
-export function addSky(scene: THREE.Scene, sky: Sky, stars = 600) {
+export type SkyHandle = { uniforms: { top: { value: THREE.Color }; mid: { value: THREE.Color }; bottom: { value: THREE.Color } }; stars: THREE.Group }
+
+export function addSky(scene: THREE.Scene, sky: Sky, stars = 600): SkyHandle {
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -24,6 +26,8 @@ export function addSky(scene: THREE.Scene, sky: Sky, stars = 600) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), m)
   dome.renderOrder = -10
   scene.add(dome)
+  const starGroup = new THREE.Group()
+  scene.add(starGroup)
   if (stars) {
     const r = rng(7)
     const pos: number[] = []
@@ -38,21 +42,23 @@ export function addSky(scene: THREE.Scene, sky: Sky, stars = 600) {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
     const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: '#fff8e1', size: 2.4, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.9 }))
-    scene.add(pts)
+    starGroup.add(pts)
     // Vài ngôi sao to năm cánh lấp lánh.
     for (let i = 0; i < 14; i++) {
       const a = r() * Math.PI * 2
       const y = 0.25 + r() * 0.5
       const s = part(star5(), glow('#fff6c9'), [Math.cos(a) * 600, y * 600, Math.sin(a) * 600], 3 + r() * 3, undefined, false)
       s.lookAt(0, 0, 0)
-      scene.add(s)
+      starGroup.add(s)
     }
   }
+  return { uniforms: m.uniforms as SkyHandle['uniforms'], stars: starGroup }
 }
 
 /** Ánh trăng xanh dịu + ánh trời; đủ sáng để nhân vật hoạt hình vẫn tươi màu. */
 export function addNightLights(scene: THREE.Scene, sunDir: V3 = [-0.5, 1, 0.6], intensity = 2.2, shadowSize = 14) {
-  scene.add(new THREE.HemisphereLight('#a9c4ff', '#3a4a78', 1.6))
+  const hemi = new THREE.HemisphereLight('#a9c4ff', '#3a4a78', 1.6)
+  scene.add(hemi)
   const moon = new THREE.DirectionalLight('#dfe8ff', intensity)
   moon.position.set(...sunDir).multiplyScalar(30)
   moon.castShadow = true
@@ -66,14 +72,17 @@ export function addNightLights(scene: THREE.Scene, sunDir: V3 = [-0.5, 1, 0.6], 
   moon.shadow.radius = 4
   scene.add(moon)
   scene.add(moon.target)
-  return moon
+  return { hemi, sun: moon }
 }
 
-export function addMoon(scene: THREE.Scene, pos: V3, size = 18) {
-  scene.add(part(sphere(), glow('#fff4d0'), pos, size, undefined, false))
+export function addMoon(scene: THREE.Scene, pos: V3, size = 18): THREE.Group {
+  const g = new THREE.Group()
+  g.add(part(sphere(), glow('#fff4d0', 1, false, false), pos, size, undefined, false))
   const h = halo('#fff1c4', size * 7, 0.55)
   h.position.set(...pos)
-  scene.add(h)
+  g.add(h)
+  scene.add(g)
+  return g
 }
 
 /** Dải cực quang: mảnh ruy băng uốn lượn, sáng cộng màu. */
@@ -105,6 +114,7 @@ export function addAurora(scene: THREE.Scene, center: V3, width = 260, color = '
   m2.position.x += 40
   m2.scale.set(0.8, 0.7, 1)
   scene.add(m2)
+  return [mesh, m2]
 }
 
 /** Mây tròn bông (cụm cầu). */

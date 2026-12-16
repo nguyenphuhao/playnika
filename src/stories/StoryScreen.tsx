@@ -5,7 +5,8 @@ import { useLanguage } from '../i18n/useLanguage'
 import { STORY_DATA } from './data'
 import { HENRY_CAR } from './books'
 import { HenryCarScreen } from './henry-car/HenryCarScreen'
-import { RESCUE } from './films'
+import { NOEL, RESCUE } from './films'
+import { NoelScreen } from './noel/NoelScreen'
 import { RescueScreen } from './rescue/RescueScreen'
 import { StoryPlayer } from './StoryPlayer'
 
@@ -14,6 +15,7 @@ export function StoryScreen({ id, onBack }: { id: string; onBack: () => void }) 
   if (id === HENRY_CAR.id) return <HenryCarScreen onBack={onBack} />
   // Truyện hoạt hình 3D không lời (films.ts).
   if (id === RESCUE.id) return <RescueScreen onBack={onBack} />
+  if (id === NOEL.id) return <NoelScreen onBack={onBack} />
   return <InteractiveStoryScreen id={id} onBack={onBack} />
 }
 

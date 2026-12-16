@@ -23,4 +23,15 @@ export const RESCUE: FilmData = {
   cover: '/assets/rescue/cover.jpg',
 }
 
-export const FILMS: FilmData[] = [RESCUE]
+export const NOEL: FilmData = {
+  id: 'noel-dreams',
+  title: { vi: 'Ông già Noel đi thu ước mơ', en: 'Santa’s Wish Collecting Night' },
+  color: '#ffd6d6',
+  description: {
+    vi: 'Phim hoạt hình 3D không lời cho bé: đêm Giáng sinh, Ông già Noel bay khắp phố, làng biển, bản núi và xứ tuyết để hứng ước mơ của các bạn nhỏ, biến chúng thành quà và lặng lẽ đặt cạnh giường các bé. Miễn phí cho bé 2–5 tuổi.',
+    en: 'A wordless 3D Christmas cartoon for kids: Santa flies over a city street, a fishing village, a mountain village and a snowy land to catch children’s dreams, turns them into gifts and quietly leaves them by their beds. Free for kids aged 2–5.',
+  },
+  cover: '/assets/noel/cover.jpg',
+}
+
+export const FILMS: FilmData[] = [NOEL, RESCUE]
