@@ -1,0 +1,9 @@
+Tiếng cười của Ông già Noel trong truyện "Ông già Noel đi thu ước mơ".
+
+laugh-big.mp3, laugh-soft.mp3, laugh-joy.mp3
+  Tạo bằng ElevenLabs (text to speech, model eleven_v4, giọng thư viện "Mr. Claus – The Classic Jolly Santa"),
+  ngày 2026-12-16, rồi cắt từng đoạn "Ho ho ho", chuẩn hoá âm lượng, chuyển mono 96 kbps.
+  Dùng theo điều khoản của tài khoản ElevenLabs của chủ dự án.
+
+Nhạc nền và mọi tiếng động khác của truyện tổng hợp bằng Web Audio (src/stories/noel/noelSound.ts), không có file.
+Giai điệu "Jingle Bells" (James Lord Pierpont, 1857) đã hết bản quyền; phần hoà âm do truyện tự chơi lại bằng code.
