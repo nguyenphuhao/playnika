@@ -43,6 +43,10 @@ if (location.hash === '#demo-r3f') {
   // Bản dev: /#og=games/<id> hoặc /#og=stories/<id> hiện ảnh chia sẻ 1200×630 (scripts/og-images.mjs chụp lại).
   const path = location.hash.slice(4)
   import('./seo/OgCard').then(({ OgCard }) => root.render(<OgCard path={path} />))
+} else if (import.meta.env.DEV && location.hash.startsWith('#noel=')) {
+  // Bản dev: /#noel=<cảnh> xem khung hình tĩnh nhân vật, bối cảnh truyện Ông già Noel.
+  const shot = location.hash.slice(6)
+  import('./stories/noel/NoelPreview').then(({ NoelPreview }) => root.render(<NoelPreview shot={shot} />))
 } else if (import.meta.env.DEV && preview) {
   // Bản dev: /#art=<storyId> mở trang xem trước hình vẽ của truyện.
   import('./stories/ArtPreview').then(({ ArtPreview }) => root.render(<ArtPreview id={preview[1]} />))
