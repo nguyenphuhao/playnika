@@ -3,16 +3,16 @@
 //
 // - Bản đồ màn (mở trò là thấy): các nút tròn kính mờ nối bằng đường chấm, từ màn 1 đi lên, cuối đường là cổng Sân
 //   chơi tự do. Màn chưa mở có ổ khoá; màn đang chờ chơi nhấp nháy; màn đã qua có viên kẹo. Thẻ kẹo ở trên.
-// - Màn: đường domino có sẵn, chỗ trống là quân trắng mờ nhấp nháy; bé chạm (hoặc kéo ngón tay qua) để lấp, rồi chạm
-//   quân đầu. Chuỗi đổ tới quân cuối thì quân cuối đè nút đỏ, chuông rung: thẻ kết quả (khen, số kẹo nhận được, Màn
-//   tiếp, Chơi lại, Về bản đồ). Đổ mà không tới đích thì nghe "Thử lại nhé", các quân tự dựng lại, chỗ trống giữ
+// - Màn (10 màn, levels.ts): đường domino có sẵn, chỗ trống là quân trắng mờ nhấp nháy; bé chạm (hoặc kéo ngón tay
+//   qua) để lấp, rồi chạm quân đầu. Chuỗi đổ (qua cầu thang, ngã ba, bóng lăn, quân khổng lồ, bập bênh) tới mọi đích
+//   (nút đỏ, chuông rung hay hộp quà bật nắp): thẻ kết quả (khen, số kẹo nhận được, Màn tiếp, Chơi lại, Về bản đồ). Đổ mà không tới đích thì nghe "Thử lại nhé", các quân tự dựng lại, chỗ trống giữ
 //   nguyên những quân đã lấp; mũi tên chỉ chỗ trống còn lại.
 // - Sân chơi tự do: bé tự vẽ đường domino (phần lõi ở bước 1), có thẻ số quân, kỷ lục, nút Xếp mới.
 // Không có thẻ chữ hướng dẫn, không có thanh sao (AGENTS.md).
 //
 // Kẹo: qua màn được số kẹo bằng số quân đã đổ. Tiến độ (số màn đã mở, màn đã qua, tổng kẹo) lưu trên máy, khoá
-// PROGRESS_KEY; kỷ lục sân chơi tự do ở khoá RECORD_KEY. Cổng Sân chơi tự do tạm mở sẵn (FREE_NEEDS = 0) trong lúc
-// các màn còn đang làm; sau này đặt FREE_NEEDS bằng số màn phải qua để mở cổng.
+// PROGRESS_KEY; kỷ lục sân chơi tự do ở khoá RECORD_KEY. Cổng Sân chơi tự do đang mở sẵn (FREE_NEEDS = 0); muốn bé
+// qua đủ màn mới mở cổng thì đặt FREE_NEEDS bằng số màn phải qua.
 //
 // Lúc tải: thẻ kính giữa màn hình có thanh tiến độ và tên bước (tải trò kèm số MB của file vật lý, khởi động vật lý,
 // dựng thảm cỏ). Tiến độ đứng yên quá STALL_MS, hoặc dựng cảnh lỗi, thì tự thử lại một lần; vẫn lỗi thì hiện thẻ báo
@@ -39,7 +39,7 @@ const STALL_MS = 20000
 const RECORD_KEY = 'record-domino'
 /** Tiến độ các màn và số kẹo, lưu trên máy. */
 const PROGRESS_KEY = 'domino-progress'
-/** Số màn phải qua để mở cổng Sân chơi tự do (tạm để 0: mở sẵn trong lúc các màn còn đang làm). */
+/** Số màn phải qua để mở cổng Sân chơi tự do (0: mở sẵn). */
 const FREE_NEEDS = 0
 /** Sân chơi tự do: đổ hết từ chừng này quân trở lên thì bắn pháo kẹo và khen. */
 const CELEBRATE_MIN = 10
