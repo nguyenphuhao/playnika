@@ -132,6 +132,97 @@
   }
 }
 
+/* ---------- Bản đồ màn: nút tròn kính mờ nối bằng đường chấm ---------- */
+.dm-map {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  /* Làm nhạt cảnh phía sau cho nút nổi lên. */
+  background: rgb(255 255 255 / 18%);
+}
+
+.dm-map-board {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--imm-pad-top, max(14px, env(safe-area-inset-top))) + var(--imm-btn, 64px) + 64px);
+  bottom: max(24px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(360px, 90%);
+}
+
+.dm-map.wide .dm-map-board {
+  width: min(760px, 92%);
+}
+
+.dm-map-path {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.dm-map-path polyline {
+  fill: none;
+  stroke: rgb(255 255 255 / 90%);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 16;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 30%));
+}
+
+.dm-node {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: clamp(60px, 12vmin, 88px);
+  height: clamp(60px, 12vmin, 88px);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(1.6rem, 4.5vmin, 2.3rem);
+  font-weight: 800;
+  pointer-events: auto;
+}
+
+.dm-node:active:not(:disabled) {
+  transform: translate(-50%, -50%) scale(0.94);
+}
+
+.dm-node.locked {
+  opacity: 0.75;
+  font-size: clamp(1.2rem, 3.5vmin, 1.7rem);
+}
+
+.dm-node.current {
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow), 0 0 0 0 rgb(255 179 0 / 70%);
+  animation: dm-glow 1.4s ease-out infinite;
+}
+
+.dm-node-free:not(.locked) {
+  background: linear-gradient(135deg, rgb(255 93 115 / 75%), rgb(182 124 255 / 75%));
+}
+
+.dm-node-badge {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  font-size: 1.3rem;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 35%));
+}
+
+@keyframes dm-glow {
+  70% {
+    box-shadow: var(--glass-active-shadow), 0 0 0 16px rgb(255 179 0 / 0%);
+  }
+  100% {
+    box-shadow: var(--glass-active-shadow), 0 0 0 0 rgb(255 179 0 / 0%);
+  }
+}
+
 /* ---------- Nút ở dưới ---------- */
 .dm-bar {
   position: absolute;
@@ -141,6 +232,7 @@
   bottom: 0;
   display: flex;
   justify-content: flex-start;
+  gap: 12px;
   min-height: 64px;
   padding: 0 max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   pointer-events: none;
@@ -228,7 +320,8 @@
 @media (prefers-reduced-motion: reduce) {
   .dm-chip b.pop,
   .dm-result,
-  .dm-draw-hand {
+  .dm-draw-hand,
+  .dm-node.current {
     animation: none;
   }
 }

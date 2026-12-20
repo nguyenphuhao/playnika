@@ -1,17 +1,25 @@
-// Trò "Đổ domino" (phần lõi, chính là sân chơi tự do): bé kéo ngón tay vẽ đường trên thảm cỏ 3D, domino mặt cười mọc
-// theo nét vẽ; chạm một quân thì quân đó đổ về phía trước và kéo cả dãy đổ theo (cảnh và vật lý: DominoScene.ts).
-// Không có thẻ chữ hướng dẫn, không chia mức, không có sao (AGENTS.md). Chưa có quân nào thì bàn tay nhỏ vẽ thử một
-// đường trên thảm; vẽ xong thì mũi tên vàng (trong cảnh) chỉ quân cần chạm.
-// Ở trên có hai thẻ kính nhỏ: số quân (lúc đổ thì đổi thành số quân đã đổ) và kỷ lục. Ở dưới có nút Xếp mới.
-// Hết lượt đổ (mọi quân nằm yên) thì hiện thẻ kết quả: số quân đổ, kỷ lục mới (hoặc kỷ lục cũ), nút Dựng lại (dựng
-// mọi quân ở chỗ cũ để đổ lại hay xếp thêm) và Xếp mới (dọn hết). Kỷ lục lưu trên máy, khoá RECORD_KEY.
+// Trò "Đổ domino" cho bé: bản đồ màn, các màn nối domino tới đích, và sân chơi tự do.
+// Cảnh 3D và vật lý nằm ở DominoScene.ts, dữ liệu các màn ở levels.ts.
+//
+// - Bản đồ màn (mở trò là thấy): các nút tròn kính mờ nối bằng đường chấm, từ màn 1 đi lên, cuối đường là cổng Sân
+//   chơi tự do. Màn chưa mở có ổ khoá; màn đang chờ chơi nhấp nháy; màn đã qua có viên kẹo. Thẻ kẹo ở trên.
+// - Màn: đường domino có sẵn, chỗ trống là quân trắng mờ nhấp nháy; bé chạm (hoặc kéo ngón tay qua) để lấp, rồi chạm
+//   quân đầu. Chuỗi đổ tới quân cuối thì quân cuối đè nút đỏ, chuông rung: thẻ kết quả (khen, số kẹo nhận được, Màn
+//   tiếp, Chơi lại, Về bản đồ). Đổ mà không tới đích thì nghe "Thử lại nhé", các quân tự dựng lại, chỗ trống giữ
+//   nguyên những quân đã lấp; mũi tên chỉ chỗ trống còn lại.
+// - Sân chơi tự do: bé tự vẽ đường domino (phần lõi ở bước 1), có thẻ số quân, kỷ lục, nút Xếp mới.
+// Không có thẻ chữ hướng dẫn, không có thanh sao (AGENTS.md).
+//
+// Kẹo: qua màn được số kẹo bằng số quân đã đổ. Tiến độ (số màn đã mở, màn đã qua, tổng kẹo) lưu trên máy, khoá
+// PROGRESS_KEY; kỷ lục sân chơi tự do ở khoá RECORD_KEY. Cổng Sân chơi tự do tạm mở sẵn (FREE_NEEDS = 0) trong lúc
+// các màn còn đang làm; sau này đặt FREE_NEEDS bằng số màn phải qua để mở cổng.
 //
 // Lúc tải: thẻ kính giữa màn hình có thanh tiến độ và tên bước (tải trò kèm số MB của file vật lý, khởi động vật lý,
 // dựng thảm cỏ). Tiến độ đứng yên quá STALL_MS, hoặc dựng cảnh lỗi, thì tự thử lại một lần; vẫn lỗi thì hiện thẻ báo
 // lỗi (kèm chi tiết, chữ nhỏ) và nút "Thử lại". Code cũ bị xoá sau khi đẩy bản mới thì tải lại trang (như Bắn trứng).
 //
-// Âm thanh: common-great khi đổ hết từ 10 quân trở lên hoặc phá kỷ lục. Tiếng đặt quân, tiếng "tách" kèm nốt nhạc
-// khi đổ, chuông vui tổng hợp bằng Web Audio (sfx.ts).
+// Âm thanh: common-great khi tới đích, khi đổ hết từ 10 quân trở lên hay phá kỷ lục ở sân chơi tự do; common-retry
+// khi đổ mà chưa tới đích. Tiếng đặt quân, tiếng "tách" kèm nốt nhạc khi đổ, chuông vui tổng hợp bằng Web Audio.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { playLine } from '../../audio/audio'
@@ -22,23 +30,43 @@ import { abortHavokWasm, havokProgress, loadHavokWasm } from '../bowling/havokWa
 import { GameLoading } from '../shared/GameLoading'
 import type { GameProps } from '../shared/session'
 import type { DominoHandle } from './DominoScene'
+import { LEVELS } from './levels'
 import './domino.css'
 
 /** Tiến độ tải không nhích chút nào trong chừng này thì coi là kẹt. */
 const STALL_MS = 20000
-/** Kỷ lục số quân đổ trong một lượt, lưu trên máy. */
+/** Kỷ lục số quân đổ trong một lượt ở sân chơi tự do, lưu trên máy. */
 const RECORD_KEY = 'record-domino'
-/** Đổ hết từ chừng này quân trở lên thì bắn pháo kẹo và khen. */
+/** Tiến độ các màn và số kẹo, lưu trên máy. */
+const PROGRESS_KEY = 'domino-progress'
+/** Số màn phải qua để mở cổng Sân chơi tự do (tạm để 0: mở sẵn trong lúc các màn còn đang làm). */
+const FREE_NEEDS = 0
+/** Sân chơi tự do: đổ hết từ chừng này quân trở lên thì bắn pháo kẹo và khen. */
 const CELEBRATE_MIN = 10
+/** Đổ mà chưa tới đích: chờ chừng này (ms) rồi dựng lại các quân. */
+const RETRY_MS = 1300
 /** Đánh dấu đã tải lại trang vì lỗi code cũ, để không tải lại mãi. */
 const RELOAD_FLAG = 'domino-chunk-reload'
 
 type LoadStep = 'download' | 'physics' | 'scene'
-type Result = { fallen: number; total: number; isRecord: boolean }
+type Screen = { kind: 'map' } | { kind: 'level'; index: number } | { kind: 'free' }
+type Progress = { open: number; cleared: number[]; candies: number }
+type Result =
+  | { kind: 'free'; fallen: number; total: number; isRecord: boolean }
+  | { kind: 'level'; index: number; candies: number }
 
 function isChunkError(e: unknown) {
   const m = e instanceof Error ? e.message : String(e)
   return /dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(m)
+}
+
+function loadProgress(): Progress {
+  const p = loadValue<Partial<Progress>>(PROGRESS_KEY, {})
+  return {
+    open: Math.min(LEVELS.length, Math.max(1, p.open ?? 1)),
+    cleared: Array.isArray(p.cleared) ? p.cleared : [],
+    candies: p.candies ?? 0,
+  }
 }
 
 export function DominoGame(_props: GameProps) {
@@ -50,6 +78,8 @@ export function DominoGame(_props: GameProps) {
   const [attempt, setAttempt] = useState(0)
   const autoRetried = useRef(false)
 
+  const [screen, setScreen] = useState<Screen>({ kind: 'map' })
+  const [progress, setProgress] = useState(loadProgress)
   const [count, setCount] = useState(0)
   const [running, setRunning] = useState(false)
   const [fallen, setFallen] = useState(0)
@@ -62,17 +92,75 @@ export function DominoGame(_props: GameProps) {
   const hudRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<DominoHandle | null>(null)
+  const timers = useRef<number[]>([])
 
   const langRef = useRef(lang)
   const textRef = useRef(t)
+  const screenRef = useRef(screen)
   useLayoutEffect(() => {
     langRef.current = lang
     textRef.current = t
+    screenRef.current = screen
   })
 
-  const onRunEnd = (n: number, total: number) => {
+  const later = (fn: () => void, ms: number) => {
+    timers.current.push(window.setTimeout(fn, ms))
+  }
+  const clearTimers = () => {
+    timers.current.forEach((id) => window.clearTimeout(id))
+    timers.current = []
+  }
+  useEffect(() => clearTimers, [])
+
+  /** Mở một màn hình: dựng cảnh tương ứng trong DominoScene. */
+  const open = (next: Screen) => {
+    clearTimers()
+    setResult(null)
     setRunning(false)
-    sceneRef.current?.setEnabled(false)
+    setFallen(0)
+    setScreen(next)
+    const h = sceneRef.current
+    if (!h) return
+    if (next.kind === 'level') h.setMode({ kind: 'level', level: LEVELS[next.index] })
+    else h.setMode({ kind: next.kind === 'free' ? 'free' : 'idle' })
+    h.setEnabled(next.kind !== 'map')
+  }
+
+  const onGoal = () => {
+    sfxChime()
+    playLine(langRef.current, 'common-great')
+  }
+
+  const onRunEnd = (n: number, total: number, goal: boolean) => {
+    setRunning(false)
+    const h = sceneRef.current
+    const sc = screenRef.current
+    if (sc.kind === 'level') {
+      if (!goal) {
+        // Chưa tới đích: dựng lại các quân (giữ những chỗ trống đã lấp), cho bé thử tiếp.
+        playLine(langRef.current, 'common-retry')
+        later(() => {
+          sceneRef.current?.rebuild()
+          setFallen(0)
+        }, RETRY_MS)
+        return
+      }
+      h?.setEnabled(false)
+      const index = sc.index
+      setProgress((p) => {
+        const next: Progress = {
+          open: Math.min(LEVELS.length, Math.max(p.open, index + 2)),
+          cleared: p.cleared.includes(index) ? p.cleared : [...p.cleared, index],
+          candies: p.candies + n,
+        }
+        saveValue(PROGRESS_KEY, next)
+        return next
+      })
+      later(() => setResult({ kind: 'level', index, candies: n }), 900)
+      return
+    }
+    // Sân chơi tự do.
+    h?.setEnabled(false)
     const best = loadValue<number>(RECORD_KEY, 0)
     const isRecord = n > 0 && n > best
     if (isRecord) {
@@ -80,16 +168,16 @@ export function DominoGame(_props: GameProps) {
       setRecord(n)
     }
     if (isRecord || (n === total && n >= CELEBRATE_MIN)) {
-      sceneRef.current?.celebrate()
+      h?.celebrate()
       sfxChime()
       playLine(langRef.current, 'common-great')
     }
     // Đợi một chút cho bé ngắm cả dãy nằm xuống rồi mới hiện thẻ kết quả.
-    window.setTimeout(() => setResult({ fallen: n, total, isRecord }), 700)
+    later(() => setResult({ kind: 'free', fallen: n, total, isRecord }), 700)
   }
-  const runEndRef = useRef(onRunEnd)
+  const handlers = useRef({ onRunEnd, onGoal })
   useLayoutEffect(() => {
-    runEndRef.current = onRunEnd
+    handlers.current = { onRunEnd, onGoal }
   })
 
   // ---------- Dựng cảnh 3D (tải Babylon.js khi mở trò; file vật lý tải song song) ----------
@@ -159,7 +247,8 @@ export function DominoGame(_props: GameProps) {
             setRunning(true)
           },
           onFall: setFallen,
-          onRunEnd: (n, total) => runEndRef.current(n, total),
+          onGoal: () => handlers.current.onGoal(),
+          onRunEnd: (n, total, goal) => handlers.current.onRunEnd(n, total, goal),
         })
       })
       .then((h) => {
@@ -172,7 +261,11 @@ export function DominoGame(_props: GameProps) {
         sessionStorage.removeItem(RELOAD_FLAG)
         handle = h
         sceneRef.current = h
-        setCount(0)
+        // Dựng lại màn hình đang mở (lần đầu là bản đồ; bấm "Thử lại" thì giữ màn đang chơi).
+        const sc = screenRef.current
+        if (sc.kind === 'level') h.setMode({ kind: 'level', level: LEVELS[sc.index] })
+        else h.setMode({ kind: sc.kind === 'free' ? 'free' : 'idle' })
+        h.setEnabled(sc.kind !== 'map')
         setRunning(false)
         setResult(null)
         setLoading(false)
@@ -203,7 +296,7 @@ export function DominoGame(_props: GameProps) {
     if (hudRef.current) ro.observe(hudRef.current)
     if (barRef.current) ro.observe(barRef.current)
     return () => ro.disconnect()
-  }, [loading])
+  }, [loading, screen.kind])
 
   const rebuild = () => {
     setResult(null)
@@ -232,6 +325,7 @@ export function DominoGame(_props: GameProps) {
   const td = t.domino
   const mb = lang === 'vi' ? load.mb.replace(/\./g, ',') : load.mb
   const stepText = `${td.steps[load.step]}${load.step === 'download' && load.mb ? ` · ${mb}` : ''}`
+  const ready = !loading && !failed
 
   return (
     <div ref={hostRef} className="dm-game">
@@ -247,24 +341,49 @@ export function DominoGame(_props: GameProps) {
         />
       )}
 
-      {!loading && !failed && (
+      {ready && screen.kind === 'map' && (
+        <LevelMap
+          progress={progress}
+          onPlay={(index) => open({ kind: 'level', index })}
+          onFree={() => open({ kind: 'free' })}
+        />
+      )}
+
+      {ready && screen.kind !== 'map' && (
         <>
           <div ref={hudRef} className="dm-hud">
-            <span className="glass dm-chip" aria-label={`${running ? td.fallen : td.count}: ${running ? fallen : count}`}>
-              <span className="dm-chip-icon" aria-hidden="true">
-                <DominoIcon />
-              </span>
-              <b key={running ? fallen : count} className={running ? 'pop' : undefined}>
-                {running ? fallen : count}
-              </b>
-            </span>
-            <span className="glass dm-chip" aria-label={`${td.record}: ${record}`}>
-              <span aria-hidden="true">🏆</span>
-              <b>{record}</b>
-            </span>
+            {screen.kind === 'level' ? (
+              <>
+                <span className="glass dm-chip" aria-label={td.level.replace('{n}', String(screen.index + 1))}>
+                  <span aria-hidden="true">🚩</span>
+                  <b>{screen.index + 1}</b>
+                </span>
+                <span className="glass dm-chip" aria-label={`${td.candies}: ${progress.candies}`}>
+                  <span aria-hidden="true">🍬</span>
+                  <b key={progress.candies} className="pop">
+                    {progress.candies}
+                  </b>
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="glass dm-chip" aria-label={`${running ? td.fallen : td.count}: ${running ? fallen : count}`}>
+                  <span className="dm-chip-icon" aria-hidden="true">
+                    <DominoIcon />
+                  </span>
+                  <b key={running ? fallen : count} className={running ? 'pop' : undefined}>
+                    {running ? fallen : count}
+                  </b>
+                </span>
+                <span className="glass dm-chip" aria-label={`${td.record}: ${record}`}>
+                  <span aria-hidden="true">🏆</span>
+                  <b>{record}</b>
+                </span>
+              </>
+            )}
           </div>
 
-          {count === 0 && !drawing && !result && (
+          {screen.kind === 'free' && count === 0 && !drawing && !result && (
             <div className="dm-draw-hint" aria-hidden="true">
               <svg viewBox="0 0 300 160" className="dm-draw-path">
                 <path d="M20 120 C 80 20, 140 20, 160 80 S 250 150, 280 40" />
@@ -274,14 +393,19 @@ export function DominoGame(_props: GameProps) {
           )}
 
           <div ref={barRef} className="dm-bar">
-            {count > 0 && !running && !result && (
+            {!running && !result && (
+              <button type="button" className="glass dm-btn" onClick={() => open({ kind: 'map' })} aria-label={td.map}>
+                <span aria-hidden="true">🗺️</span>
+              </button>
+            )}
+            {screen.kind === 'free' && count > 0 && !running && !result && (
               <button type="button" className="glass dm-btn" onClick={clearAll} aria-label={td.clear}>
                 <span aria-hidden="true">🧹</span>
               </button>
             )}
           </div>
 
-          {result && (
+          {result?.kind === 'free' && (
             <div className="glass dm-result" role="dialog" aria-live="polite">
               <span className="dm-result-title">
                 {result.fallen === result.total && result.fallen > 0 ? td.allDown : td.result.replace('{n}', String(result.fallen))}
@@ -289,9 +413,7 @@ export function DominoGame(_props: GameProps) {
               {result.fallen === result.total && result.fallen > 0 && (
                 <span className="dm-result-score">{td.result.replace('{n}', String(result.fallen))}</span>
               )}
-              <span className="dm-result-best">
-                {result.isRecord ? `🏆 ${td.newRecord}` : `${td.record}: ${record}`}
-              </span>
+              <span className="dm-result-best">{result.isRecord ? `🏆 ${td.newRecord}` : `${td.record}: ${record}`}</span>
               <div className="dm-result-actions">
                 <button type="button" className="dm-action primary" onClick={rebuild}>
                   ↺ {td.rebuild}
@@ -302,8 +424,106 @@ export function DominoGame(_props: GameProps) {
               </div>
             </div>
           )}
+
+          {result?.kind === 'level' && (
+            <div className="glass dm-result" role="dialog" aria-live="polite">
+              <span className="dm-result-title">🎉 {td.win}</span>
+              <span className="dm-result-score">🍬 {td.gotCandies.replace('{n}', String(result.candies))}</span>
+              <div className="dm-result-actions">
+                {result.index + 1 < LEVELS.length && (
+                  <button type="button" className="dm-action primary" onClick={() => open({ kind: 'level', index: result.index + 1 })}>
+                    ▶ {td.next}
+                  </button>
+                )}
+                <button type="button" className="dm-action" onClick={() => open({ kind: 'level', index: result.index })}>
+                  ↺ {td.replay}
+                </button>
+                <button
+                  type="button"
+                  className={`dm-action${result.index + 1 < LEVELS.length ? '' : ' primary'}`}
+                  onClick={() => open({ kind: 'map' })}
+                >
+                  🗺️ {td.map}
+                </button>
+              </div>
+            </div>
+          )}
         </>
       )}
+    </div>
+  )
+}
+
+/** Bản đồ màn: nút tròn nối bằng đường chấm, màn 1 ở dưới, cổng Sân chơi tự do ở trên cùng (màn ngang: trái → phải). */
+function LevelMap({ progress, onPlay, onFree }: { progress: Progress; onPlay: (i: number) => void; onFree: () => void }) {
+  const { t } = useLanguage()
+  const td = t.domino
+  const [wide, setWide] = useState(() => window.innerWidth > window.innerHeight * 1.2)
+  useEffect(() => {
+    const onResize = () => setWide(window.innerWidth > window.innerHeight * 1.2)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const n = LEVELS.length + 1
+  // Chỗ từng nút (phần trăm của khung bản đồ): đi dích dắc.
+  const spots = Array.from({ length: n }, (_, i) => {
+    const along = 10 + (i / (n - 1)) * 80
+    const side = i % 2 === 0 ? 34 : 66
+    return wide ? { x: along, y: side } : { x: side, y: 100 - along }
+  })
+  const freeOpen = progress.cleared.length >= FREE_NEEDS
+  const nextToPlay = LEVELS.findIndex((_, i) => !progress.cleared.includes(i) && i < progress.open)
+
+  return (
+    <div className={`dm-map${wide ? ' wide' : ''}`}>
+      <div className="dm-hud dm-map-hud">
+        <span className="glass dm-chip" aria-label={`${td.candies}: ${progress.candies}`}>
+          <span aria-hidden="true">🍬</span>
+          <b>{progress.candies}</b>
+        </span>
+      </div>
+      <div className="dm-map-board" role="list" aria-label={td.map}>
+        <svg className="dm-map-path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <polyline points={spots.map((s) => `${s.x},${s.y}`).join(' ')} />
+        </svg>
+        {LEVELS.map((_, i) => {
+          const locked = i >= progress.open
+          const cleared = progress.cleared.includes(i)
+          return (
+            <button
+              key={i}
+              type="button"
+              role="listitem"
+              className={`glass dm-node${locked ? ' locked' : ''}${i === nextToPlay ? ' current' : ''}`}
+              style={{ left: `${spots[i].x}%`, top: `${spots[i].y}%` }}
+              disabled={locked}
+              onClick={() => onPlay(i)}
+              aria-label={`${td.level.replace('{n}', String(i + 1))}${locked ? ` · ${td.locked}` : ''}`}
+            >
+              <span className="dm-node-num">{locked ? '🔒' : i + 1}</span>
+              {cleared && (
+                <span className="dm-node-badge" aria-hidden="true">
+                  🍬
+                </span>
+              )}
+            </button>
+          )
+        })}
+        <button
+          type="button"
+          role="listitem"
+          className={`glass dm-node dm-node-free${freeOpen ? '' : ' locked'}`}
+          style={{ left: `${spots[n - 1].x}%`, top: `${spots[n - 1].y}%` }}
+          disabled={!freeOpen}
+          onClick={onFree}
+          aria-label={`${td.free}${freeOpen ? '' : ` · ${td.locked}`}`}
+        >
+          <span className="dm-node-num" aria-hidden="true">
+            {freeOpen ? '✏️' : '🔒'}
+          </span>
+        </button>
+      </div>
     </div>
   )
 }

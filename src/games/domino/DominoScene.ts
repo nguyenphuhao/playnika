@@ -31,6 +31,7 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder'
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder'
+import { CreateLathe } from '@babylonjs/core/Meshes/Builders/latheBuilder'
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder'
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder'
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder'
@@ -38,6 +39,7 @@ import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh'
 import '@babylonjs/core/Meshes/instancedMesh'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin'
 import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate'
 import '@babylonjs/core/Physics/joinedPhysicsEngineComponent'
@@ -47,6 +49,7 @@ import '@babylonjs/core/Culling/ray'
 import { Scene } from '@babylonjs/core/scene'
 import { sfxClack, sfxPlace } from '../../audio/sfx'
 import { havokWasmUrl, loadHavokWasm } from '../bowling/havokWasm'
+import { levelSlots, type DominoLevel, type Slot } from './levels'
 
 const SKY = `${import.meta.env.BASE_URL}assets/bowling`
 /** Đợi ảnh và shader tối đa chừng này rồi vẽ cảnh luôn. */
@@ -83,7 +86,12 @@ const PALETTE = ['#ff5d73', '#ff9f43', '#ffd23f', '#5fd36b', '#4aa8ff', '#b67cff
 type Expr = 'smile' | 'blink' | 'surprised' | 'happy'
 const EXPRS: Expr[] = ['smile', 'blink', 'surprised', 'happy']
 
+/** Chế độ chơi: idle (thảm trống, không chạm được, sau bản đồ màn), free (sân chơi tự do), level (một màn). */
+export type DominoMode = { kind: 'idle' } | { kind: 'free' } | { kind: 'level'; level: DominoLevel }
+
 export type DominoHandle = {
+  /** Đổi chế độ chơi: dọn thảm rồi dựng màn mới (hoặc để trống). */
+  setMode: (mode: DominoMode) => void
   /** Dựng lại mọi quân ở chỗ cũ (sau một lượt đổ), cho xếp tiếp. */
   rebuild: () => void
   /** Dọn hết domino. */
@@ -108,8 +116,10 @@ export type DominoEvents = {
   onRunStart: () => void
   /** Thêm một quân đổ trong lượt này (n: số quân đã đổ). */
   onFall: (n: number) => void
-  /** Mọi quân đã nằm yên: số quân đổ trong lượt và tổng số quân. */
-  onRunEnd: (fallen: number, total: number) => void
+  /** Trong màn: quân cuối đè nút đỏ, chuông rung. */
+  onGoal?: () => void
+  /** Mọi quân đã nằm yên: số quân đổ trong lượt, tổng số quân, và có tới đích không (chỉ trong màn). */
+  onRunEnd: (fallen: number, total: number, goal: boolean) => void
 }
 
 type Domino = {
@@ -125,6 +135,8 @@ type Domino = {
   z: number
   yaw: number
   dir: Vector3
+  /** Thứ tự trên đường của màn (-1: sân chơi tự do). */
+  slot: number
   fallen: boolean
   surprisedUntil: number
   blinkAt: number
@@ -517,6 +529,74 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
   arrow.isPickable = false
   arrow.setEnabled(false)
 
+  // Chỗ trống trong màn: quân domino trắng mờ nhấp nháy, bé chạm (hoặc kéo ngón tay qua) để lấp.
+  const ghostSrc = roundedBox('ghost', W, H, D, 0.07, scene)
+  const ghostMat = new StandardMaterial('ghostMat', scene)
+  ghostMat.diffuseColor = new Color3(1, 1, 1)
+  ghostMat.emissiveColor = new Color3(0.8, 0.9, 1)
+  ghostMat.specularColor = Color3.Black()
+  ghostMat.alpha = 0.6
+  ghostMat.backFaceCulling = false
+  ghostSrc.material = ghostMat
+  ghostSrc.isPickable = false
+  ghostSrc.setEnabled(false)
+
+  // Đích của màn: nút đỏ trên thảm (quân cuối đổ đè lên) và chuông vàng treo trên cổng gỗ.
+  const goal = new TransformNode('goal', scene)
+  goal.setEnabled(false)
+  const padBase = CreateCylinder('padBase', { height: 0.08, diameter: 0.9, tessellation: 32 }, scene)
+  padBase.material = pbr('padBase', '#fff1c1', 0.6)
+  padBase.position.y = 0.04
+  const padBtn = CreateCylinder('padBtn', { height: 0.14, diameter: 0.62, tessellation: 32 }, scene)
+  padBtn.material = pbr('padBtn', '#ff4d5e', 0.35)
+  padBtn.position.y = 0.12
+  const archMat = pbr('arch', '#c98a5a', 0.7)
+  const posts = [-0.75, 0.75].map((x, i) => {
+    const m = CreateCylinder(`post${i}`, { height: 2.3, diameter: 0.16, tessellation: 12 }, scene)
+    m.material = archMat
+    m.position.set(x, 1.15, 0.7)
+    return m
+  })
+  const beam = CreateCylinder('beam', { height: 1.75, diameter: 0.16, tessellation: 12 }, scene)
+  beam.material = archMat
+  beam.rotation.z = Math.PI / 2
+  beam.position.set(0, 2.3, 0.7)
+  const bellPivot = new TransformNode('bellPivot', scene)
+  bellPivot.position.set(0, 2.25, 0.7)
+  const bell = CreateLathe(
+    'bell',
+    {
+      shape: [
+        [0, 0],
+        [0.08, 0],
+        [0.14, -0.06],
+        [0.19, -0.22],
+        [0.23, -0.4],
+        [0.32, -0.52],
+        [0.3, -0.56],
+        [0, -0.56],
+      ].map(([r, y]) => new Vector3(r, y, 0)),
+      tessellation: 32,
+      sideOrientation: Mesh.DOUBLESIDE,
+    },
+    scene,
+  )
+  const bellMat = pbr('bellMat', '#ffc83d', 0.3)
+  bellMat.metallic = 0.4
+  bell.material = bellMat
+  bell.parent = bellPivot
+  const clapper = CreateSphere('clapper', { diameter: 0.13, segments: 10 }, scene)
+  clapper.material = pbr('clapper', '#b87a1f', 0.4)
+  clapper.position.y = -0.56
+  clapper.parent = bellPivot
+  ;[padBase, padBtn, ...posts, beam, bellPivot].forEach((m) => (m.parent = goal))
+  ;[padBase, padBtn, ...posts, beam, bell, clapper].forEach((m) => {
+    m.isPickable = false
+    shadows.addShadowCaster(m as Mesh)
+    ;(m as Mesh).receiveShadows = true
+  })
+  let bellRing = -1
+
   // Hạt kẹo màu bay lên khi quân đổ.
   const sparkSrc = PALETTE.map((hex, i) => {
     const m = CreateSphere(`spark${i}`, { diameter: 0.14, segments: 6 }, scene)
@@ -582,8 +662,9 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
   }
 
   /** Thêm một quân đang vẽ dở: đứng trên thảm, chưa có vật lý (finalize() gắn sau khi bé nhấc tay). */
-  const addDomino = (x: number, z: number, dir: Vector3, step: number): Domino => {
-    const color = colorCounter++ % PALETTE.length
+  const addDomino = (x: number, z: number, dir: Vector3, step: number, slot = -1, sound = true): Domino => {
+    // Trong màn: màu theo thứ tự trên đường (lấp chỗ trống vẫn đúng màu cầu vồng).
+    const color = slot >= 0 ? slot % PALETTE.length : colorCounter++ % PALETTE.length
     const yaw = Math.atan2(dir.x, dir.z)
     const body = bodySrc[color].createInstance(`d${colorCounter}`)
     body.isPickable = true
@@ -602,6 +683,7 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
       z,
       yaw,
       dir: dir.clone(),
+      slot,
       fallen: false,
       surprisedUntil: 0,
       blinkAt: now + 1500 + Math.random() * 4000,
@@ -609,7 +691,7 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
     }
     body.metadata = { domino: d }
     dominoes.push(d)
-    sfxPlace(step)
+    if (sound) sfxPlace(step)
     events.onCount(dominoes.length)
     return d
   }
@@ -650,10 +732,17 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
   const focus = new Vector3(0, 0, 0)
   let lastFallen: Domino | null = null
   let insets = { top: 0, bottom: 0 }
+  let mode: DominoMode['kind'] = 'idle'
+  // Màn đang chơi: chỗ của từng quân, chỗ trống còn lại, thứ tự quân cuối, đã tới đích chưa.
+  type Ghost = { mesh: InstancedMesh; slot: number; at: Slot }
+  let ghosts: Ghost[] = []
+  let lastSlot = -1
+  let goalHit = false
 
   const push = (d: Domino) => {
     phase = 'run'
     chain = 0
+    goalHit = false
     lastFall = performance.now()
     runStart = lastFall
     hint = null
@@ -694,6 +783,46 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
           bestD = dist
           best = d
         }
+      }
+    }
+    return best
+  }
+
+  /** Khoảng cách từ điểm (px, pz) tới đoạn thẳng (ax, az) – (bx, bz). */
+  const segDist = (px: number, pz: number, ax: number, az: number, bx: number, bz: number) => {
+    const dx = bx - ax
+    const dz = bz - az
+    const len2 = dx * dx + dz * dz
+    const u = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2)) : 0
+    return Math.hypot(px - (ax + dx * u), pz - (az + dz * u))
+  }
+
+  /** Lấp chỗ trống: quân mới mọc lên đúng chỗ, có vật lý luôn. */
+  const fillGhost = (g: Ghost) => {
+    ghosts = ghosts.filter((o) => o !== g)
+    g.mesh.dispose()
+    const d = addDomino(g.at.x, g.at.z, new Vector3(Math.sin(g.at.yaw), 0, Math.cos(g.at.yaw)), g.slot, g.slot)
+    finalize([d])
+    d.grow = 0
+  }
+  /** Chỗ trống gần chỗ chạm nhất: trên mặt đất (cách không quá 0,5) hoặc trên màn hình (cách không quá GRAB_PX). */
+  const ghostAt = (clientX: number, clientY: number): Ghost | null => {
+    const p = groundPoint(clientX, clientY)
+    if (p) {
+      for (const g of ghosts) if (Math.hypot(g.at.x - p.x, g.at.z - p.z) < 0.5) return g
+    }
+    const rect = canvas.getBoundingClientRect()
+    const level = engine.getHardwareScalingLevel()
+    const vp = camera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight())
+    const tm = scene.getTransformMatrix()
+    let best: Ghost | null = null
+    let bestD = GRAB_PX
+    for (const g of ghosts) {
+      const sp = Vector3.Project(new Vector3(g.at.x, H * 0.5, g.at.z), Matrix.IdentityReadOnly, tm, vp)
+      const dist = Math.hypot(sp.x * level - (clientX - rect.left), sp.y * level - (clientY - rect.top))
+      if (dist < bestD) {
+        bestD = dist
+        best = g
       }
     }
     return best
@@ -752,8 +881,12 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
   }
 
   const onDown = (e: PointerEvent) => {
-    if (stroke || !enabled || phase !== 'build' || !e.isPrimary) return
+    if (stroke || !enabled || phase !== 'build' || !e.isPrimary || mode === 'idle') return
     canvas.setPointerCapture(e.pointerId)
+    if (mode === 'level') {
+      const g = ghostAt(e.clientX, e.clientY)
+      if (g) fillGhost(g)
+    }
     const tap = pickDomino(e.clientX, e.clientY)
     const p = groundPoint(e.clientX, e.clientY)
     const start = p && Math.hypot(p.x, p.z) <= FIELD_R ? p : null
@@ -762,6 +895,17 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
   const onMove = (e: PointerEvent) => {
     const s = stroke
     if (!s || s.id !== e.pointerId) return
+    // Trong màn không vẽ tự do: kéo ngón tay qua chỗ trống nào thì lấp chỗ đó.
+    if (mode === 'level') {
+      if (Math.hypot(e.clientX - s.sx, e.clientY - s.sy) >= TAP_PX) s.tap = null
+      const p = groundPoint(e.clientX, e.clientY)
+      if (!p) return
+      // Ngón tay kéo nhanh thì hai lần chạm cách xa nhau: xét cả đoạn giữa hai lần chạm.
+      const a = s.start ?? p
+      for (const g of [...ghosts]) if (segDist(g.at.x, g.at.z, a.x, a.z, p.x, p.z) < 0.45) fillGhost(g)
+      s.start = p
+      return
+    }
     if (s.tap) {
       if (Math.hypot(e.clientX - s.sx, e.clientY - s.sy) < TAP_PX) return
       // Kéo từ một quân có sẵn: nét vẽ nối tiếp quân đó.
@@ -796,6 +940,16 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
     stroke = null
     events.onDrawing?.(false)
   }
+  // Bàn phím: Space hoặc Enter đẩy quân mũi tên đang chỉ (trong màn: khi đã lấp đủ chỗ trống).
+  const onKey = (e: KeyboardEvent) => {
+    if ((e.key !== ' ' && e.key !== 'Enter') || !enabled || phase !== 'build' || stroke) return
+    const target =
+      mode === 'level' ? (ghosts.length ? null : dominoes.find((d) => d.slot === 0)) : mode === 'free' ? hint : null
+    if (!target || target.fallen) return
+    e.preventDefault()
+    push(target)
+  }
+  window.addEventListener('keydown', onKey)
   canvas.addEventListener('pointerdown', onDown)
   canvas.addEventListener('pointermove', onMove)
   canvas.addEventListener('pointerup', onUp)
@@ -856,6 +1010,14 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
         chain++
         lastFall = now
         lastFallen = d
+        if (mode === 'level' && d.slot === lastSlot && !goalHit) {
+          goalHit = true
+          bellRing = 0
+          tmpV.copyFrom(goal.position)
+          tmpV.y += 2
+          burst(tmpV, 30, 1.4)
+          events.onGoal?.()
+        }
         sfxClack(chain - 1)
         events.onFall(chain)
         tmpV.copyFrom(d.body.position)
@@ -889,7 +1051,7 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
       const quiet = now - lastFall
       if ((quiet > QUIET_MS && !moving) || quiet > 4000 || now - runStart > 90000) {
         phase = 'done'
-        events.onRunEnd(chain, dominoes.length)
+        events.onRunEnd(chain, dominoes.length, goalHit)
       }
     }
 
@@ -907,11 +1069,31 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
       s.mesh.scaling.setAll(Math.min(1, (s.life / s.max) * 1.6))
     }
 
-    // Mũi tên chỉ quân cần chạm.
-    const showHint = phase === 'build' && enabled && !stroke && hint && !hint.fallen && dominoes.includes(hint)
-    arrow.setEnabled(!!showHint)
-    if (showHint && hint) {
-      arrow.position.set(hint.body.position.x, H + 0.6 + Math.abs(Math.sin(t * 4)) * 0.3, hint.body.position.z)
+    // Mũi tên chỉ chỗ cần chạm: trong màn là chỗ trống đầu tiên còn lại, lấp đủ rồi thì quân đầu đường.
+    let hintAt: { x: number; z: number } | null = null
+    if (phase === 'build' && enabled && mode !== 'idle') {
+      if (mode === 'level') {
+        const g = ghosts.reduce<Ghost | null>((a, o) => (!a || o.slot < a.slot ? o : a), null)
+        const first = dominoes.find((d) => d.slot === 0)
+        hintAt = g ? g.at : first && !first.fallen ? first.body.position : null
+      } else if (!stroke && hint && !hint.fallen && dominoes.includes(hint)) {
+        hintAt = hint.body.position
+      }
+    }
+    arrow.setEnabled(!!hintAt)
+    if (hintAt) arrow.position.set(hintAt.x, H + 0.6 + Math.abs(Math.sin(t * 4)) * 0.3, hintAt.z)
+
+    // Chỗ trống nhấp nháy; chuông rung khi tới đích, nút đỏ lún xuống.
+    ghostMat.alpha = 0.55 + 0.2 * Math.sin(t * 5)
+    if (bellRing >= 0) {
+      bellRing += dt
+      const a = Math.sin(bellRing * 14) * 0.6 * Math.exp(-bellRing * 1.2)
+      bellPivot.rotation.x = a
+      padBtn.scaling.y = 0.35
+      if (bellRing > 4) {
+        bellRing = -1
+        bellPivot.rotation.x = 0
+      }
     }
 
     // Mây trôi.
@@ -943,9 +1125,50 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
       d.body.dispose()
     })
     dominoes = []
+    ghosts.forEach((g) => g.mesh.dispose())
+    ghosts = []
+  }
+
+  const setMode = (m: DominoMode) => {
+    removeAll()
+    stroke = null
+    hint = null
+    lastPushed = null
+    lastFallen = null
+    colorCounter = 0
+    chain = 0
+    goalHit = false
+    bellRing = -1
+    bellPivot.rotation.x = 0
+    padBtn.scaling.y = 1
+    phase = 'build'
+    mode = m.kind
+    goal.setEnabled(m.kind === 'level')
+    lastSlot = -1
+    if (m.kind === 'level') {
+      const slots = levelSlots(m.level)
+      lastSlot = slots.length - 1
+      slots.forEach((at, i) => {
+        if (m.level.gaps.includes(i)) {
+          const mesh = ghostSrc.createInstance(`ghost${i}`)
+          mesh.position.set(at.x, H / 2 + 0.002, at.z)
+          mesh.rotation.y = at.yaw
+          ghosts.push({ mesh, slot: i, at })
+          return
+        }
+        const d = addDomino(at.x, at.z, new Vector3(Math.sin(at.yaw), 0, Math.cos(at.yaw)), 0, i, false)
+        finalize([d])
+      })
+      // Đích: nút đỏ ngay chỗ quân cuối đổ xuống, cổng chuông ngay sau.
+      const end = slots[slots.length - 1]
+      goal.position.set(end.x + Math.sin(end.yaw) * 0.95, 0, end.z + Math.cos(end.yaw) * 0.95)
+      goal.rotation.y = end.yaw
+    }
+    events.onCount(dominoes.length)
   }
 
   return {
+    setMode,
     rebuild: () => {
       const now = performance.now()
       for (const d of dominoes) {
@@ -957,6 +1180,10 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
         setExpr(d, 'smile')
       }
       hint = lastPushed && dominoes.includes(lastPushed) ? lastPushed : null
+      goalHit = false
+      bellRing = -1
+      bellPivot.rotation.x = 0
+      padBtn.scaling.y = 1
       chain = 0
       phase = 'build'
       events.onCount(dominoes.length)
@@ -983,6 +1210,7 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
     },
     destroy: () => {
       window.removeEventListener('resize', onResize)
+      window.removeEventListener('keydown', onKey)
       canvas.removeEventListener('pointerdown', onDown)
       canvas.removeEventListener('pointermove', onMove)
       canvas.removeEventListener('pointerup', onUp)
