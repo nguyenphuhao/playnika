@@ -55,9 +55,10 @@ import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin'
 // Các phần Babylon cần nạp trước (side effect) khi import từng file: tia chạm.
 import '@babylonjs/core/Culling/ray'
 import { Scene } from '@babylonjs/core/scene'
-import { sfxClack, sfxPlace } from '../../audio/sfx'
+import { sfxClack, sfxPlace, type ClackSound } from '../../audio/sfx'
 import { havokWasmUrl, loadHavokWasm } from '../bowling/havokWasm'
 import { chainSlots, LEVEL_SPACING, type DominoLevel, type LevelGoal, type Slot } from './levels'
+import { SKINS, type SkinId } from './shop'
 
 const SKY = `${import.meta.env.BASE_URL}assets/bowling`
 /** Đợi ảnh và shader tối đa chừng này rồi vẽ cảnh luôn. */
@@ -108,6 +109,9 @@ export type DominoHandle = {
   setEnabled: (on: boolean) => void
   /** Chỗ bị thẻ kính che ở trên và dưới (px), để camera đặt thảm cỏ vào phần còn trống. */
   setInsets: (top: number, bottom: number) => void
+  /** Bộ domino (màu, hoa văn) và bộ tiếng khi đổ, chọn trong cửa hàng. Bộ domino áp dụng từ lần setMode tiếp theo. */
+  setSkin: (skin: SkinId) => void
+  setSound: (sound: ClackSound) => void
   /** Bắn pháo kẹo ở chỗ quân đổ cuối cùng (khi đổ hết hoặc phá kỷ lục). */
   celebrate: () => void
   destroy: () => void
@@ -284,6 +288,72 @@ function faceTexture(scene: Scene, expr: Expr): DynamicTexture {
   } else {
     c.beginPath()
     c.arc(128, 150, 32, Math.PI * 0.2, Math.PI * 0.8)
+    c.stroke()
+  }
+  tex.update()
+  return tex
+}
+
+/**
+ * Hoa văn của bộ domino, vẽ lên ảnh trong suốt cỡ mặt rộng của quân (256 × 456). Chừa vùng giữa phía trên cho mặt cười
+ * (khoảng y 60–290): hoa văn nằm ở mép trên và nửa dưới.
+ */
+function patternTexture(scene: Scene, skin: SkinId): DynamicTexture {
+  const tex = new DynamicTexture(`pattern-${skin}`, { width: 256, height: 456 }, scene, true)
+  tex.hasAlpha = true
+  const c = tex.getContext() as CanvasRenderingContext2D
+  c.clearRect(0, 0, 256, 456)
+  if (skin === 'candy') {
+    // Sọc chéo nhạt như kẹo que.
+    c.strokeStyle = 'rgba(255, 255, 255, 0.28)'
+    c.lineWidth = 16
+    for (let i = -6; i < 12; i++) {
+      c.beginPath()
+      c.moveTo(i * 52, 456)
+      c.lineTo(i * 52 + 160, 296)
+      c.stroke()
+    }
+  } else if (skin === 'fruit') {
+    // Hạt nhỏ hình giọt nước, kiểu hạt dâu.
+    c.fillStyle = 'rgba(70, 40, 20, 0.55)'
+    const seeds = [
+      [40, 320], [110, 330], [180, 318], [222, 360], [70, 372], [140, 380], [36, 420], [100, 432], [172, 424],
+      [224, 430], [60, 30], [128, 22], [196, 32],
+    ]
+    for (const [x, y] of seeds) {
+      c.beginPath()
+      c.ellipse(x, y, 6, 10, 0.3, 0, Math.PI * 2)
+      c.fill()
+    }
+  } else if (skin === 'dino') {
+    // Gai trên đỉnh và đốm tròn nhạt ở nửa dưới.
+    c.fillStyle = 'rgba(0, 0, 0, 0.18)'
+    for (let i = 0; i < 4; i++) {
+      c.beginPath()
+      c.moveTo(16 + i * 58, 48)
+      c.lineTo(45 + i * 58, 4)
+      c.lineTo(74 + i * 58, 48)
+      c.closePath()
+      c.fill()
+    }
+    c.fillStyle = 'rgba(255, 255, 255, 0.3)'
+    for (const [x, y, r] of [[60, 340, 26], [170, 330, 18], [120, 410, 30], [214, 420, 16], [34, 430, 14]]) {
+      c.beginPath()
+      c.arc(x, y, r, 0, Math.PI * 2)
+      c.fill()
+    }
+  } else {
+    // Sao nhỏ và vành đai như sao Thổ.
+    c.fillStyle = 'rgba(255, 255, 255, 0.85)'
+    for (const [x, y, r] of [[30, 30, 5], [120, 20, 4], [210, 40, 6], [40, 430, 4], [220, 440, 5], [130, 440, 3]]) {
+      c.beginPath()
+      c.arc(x, y, r, 0, Math.PI * 2)
+      c.fill()
+    }
+    c.strokeStyle = 'rgba(255, 255, 255, 0.45)'
+    c.lineWidth = 12
+    c.beginPath()
+    c.ellipse(128, 360, 150, 34, -0.18, 0, Math.PI * 2)
     c.stroke()
   }
   tex.update()
@@ -479,20 +549,47 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
 
   // ---------- Quân domino: thân bo tròn (mỗi màu một bản gốc), mặt cười (mỗi nét mặt một bản gốc) ----------
   // Bản gốc thân quân theo màu và cỡ (quân to dần ở màn domino khổng lồ), tạo khi cần.
-  const dominoMats = PALETTE.map((hex, i) => {
-    const mat = pbr(`dominoMat${i}`, hex, 0.35)
-    mat.clearCoat.isEnabled = true
-    mat.clearCoat.intensity = 0.6
-    mat.backFaceCulling = false
+  // Bộ domino đang dùng (cửa hàng). Vật liệu, bản gốc thân quân, hoa văn tạo khi cần cho từng bộ.
+  let skin: SkinId = 'candy'
+  let sound: ClackSound = 'piano'
+  const dominoMats = new Map<string, PBRMaterial>()
+  const matFor = (color: number) => {
+    const key = `${skin}|${color}`
+    let mat = dominoMats.get(key)
+    if (!mat) {
+      const palette = SKINS.find((k) => k.id === skin)?.palette ?? PALETTE
+      mat = pbr(`dominoMat${key}`, palette[color % palette.length], 0.35)
+      mat.clearCoat.isEnabled = true
+      mat.clearCoat.intensity = 0.6
+      mat.backFaceCulling = false
+      dominoMats.set(key, mat)
+    }
     return mat
-  })
+  }
+  const patternSrcs = new Map<SkinId, Mesh>()
+  const patternFor = () => {
+    let m = patternSrcs.get(skin)
+    if (!m) {
+      m = CreatePlane(`pattern-${skin}`, { width: W - 0.02, height: H - 0.02 }, scene)
+      const mat = new StandardMaterial(`patternMat-${skin}`, scene)
+      mat.diffuseTexture = patternTexture(scene, skin)
+      mat.useAlphaFromDiffuseTexture = true
+      mat.emissiveColor = new Color3(0.4, 0.4, 0.4)
+      mat.specularColor = Color3.Black()
+      m.material = mat
+      m.isPickable = false
+      m.setEnabled(false)
+      patternSrcs.set(skin, m)
+    }
+    return m
+  }
   const bodySrcs = new Map<string, Mesh>()
   const bodyFor = (color: number, scale: number) => {
-    const key = `${color}|${scale}`
+    const key = `${skin}|${color}|${scale}`
     let m = bodySrcs.get(key)
     if (!m) {
       m = roundedBox(`domino${key}`, W * scale, H * scale, D * scale, 0.07 * scale, scene)
-      m.material = dominoMats[color]
+      m.material = matFor(color)
       m.isPickable = true
       m.setEnabled(false)
       shadows.addShadowCaster(m)
@@ -780,6 +877,14 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
       blinkUntil: 0,
     }
     body.metadata = { domino: d }
+    // Hoa văn của bộ domino trên hai mặt rộng (nằm sau mặt cười).
+    for (const side of [1, -1]) {
+      const pm = patternFor().createInstance('pattern')
+      pm.parent = body
+      pm.scaling.setAll(scale)
+      pm.position.set(0, 0, side * ((D / 2) * scale + 0.002))
+      pm.rotation.y = side > 0 ? Math.PI : 0
+    }
     dominoes.push(d)
     if (sound) sfxPlace(step)
     events.onCount(dominoes.length)
@@ -1125,7 +1230,7 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
             if (!g.hit && g.def.kind === 'domino' && d.chain === g.def.chain && d.slot === chainEnds[g.def.chain]) reachGoal(g)
           }
         }
-        sfxClack(chain - 1)
+        sfxClack(chain - 1, sound)
         events.onFall(chain)
         tmpV.copyFrom(d.body.position)
         tmpV.y += 0.4
@@ -1502,6 +1607,12 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Dom
     },
     setEnabled: (on: boolean) => {
       enabled = on
+    },
+    setSkin: (k: SkinId) => {
+      skin = k
+    },
+    setSound: (k: ClackSound) => {
+      sound = k
     },
     setInsets: (top: number, bottom: number) => {
       insets = { top, bottom }
