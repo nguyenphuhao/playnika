@@ -8,6 +8,9 @@
 //   (nút đỏ, chuông rung hay hộp quà bật nắp): thẻ kết quả (khen, số kẹo nhận được, Màn tiếp, Chơi lại, Về bản đồ). Đổ mà không tới đích thì nghe "Thử lại nhé", các quân tự dựng lại, chỗ trống giữ
 //   nguyên những quân đã lấp; mũi tên chỉ chỗ trống còn lại.
 // - Sân chơi tự do: bé tự vẽ đường domino (phần lõi ở bước 1), có thẻ số quân, kỷ lục, nút Xếp mới.
+// - Cửa hàng (nút 🛍️ trên bản đồ, dữ liệu ở shop.ts): đổi kẹo lấy bộ domino (màu, hoa văn) và âm thanh khi đổ.
+//   Chạm món đã có thì dùng; chưa có mà đủ kẹo thì mua và dùng luôn; thiếu kẹo thì ô mờ, ghi số kẹo còn thiếu.
+//   Chạm món âm thanh thì nghe thử.
 // Không có thẻ chữ hướng dẫn, không có thanh sao (AGENTS.md).
 //
 // Kẹo: qua màn được số kẹo bằng số quân đã đổ. Tiến độ (số màn đã mở, màn đã qua, tổng kẹo) lưu trên máy, khoá
@@ -21,9 +24,9 @@
 // Âm thanh: common-great khi tới đích, khi đổ hết từ 10 quân trở lên hay phá kỷ lục ở sân chơi tự do; common-retry
 // khi đổ mà chưa tới đích. Tiếng đặt quân, tiếng "tách" kèm nốt nhạc khi đổ, chuông vui tổng hợp bằng Web Audio.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { playLine } from '../../audio/audio'
-import { sfxChime } from '../../audio/sfx'
+import { sfxBoing, sfxChime, sfxClack } from '../../audio/sfx'
 import { useLanguage } from '../../i18n/useLanguage'
 import { loadValue, saveValue } from '../../lib/storage'
 import { abortHavokWasm, havokProgress, loadHavokWasm } from '../bowling/havokWasm'
@@ -31,6 +34,7 @@ import { GameLoading } from '../shared/GameLoading'
 import type { GameProps } from '../shared/session'
 import type { DominoHandle } from './DominoScene'
 import { LEVELS } from './levels'
+import { isOwned, loadShop, saveShop, SKINS, SOUNDS, type ShopState, type SkinId, type SoundId } from './shop'
 import './domino.css'
 
 /** Tiến độ tải không nhích chút nào trong chừng này thì coi là kẹt. */
@@ -86,6 +90,8 @@ export function DominoGame(_props: GameProps) {
   const [drawing, setDrawing] = useState(false)
   const [record, setRecord] = useState(() => loadValue<number>(RECORD_KEY, 0))
   const [result, setResult] = useState<Result | null>(null)
+  const [shop, setShop] = useState(loadShop)
+  const [shopOpen, setShopOpen] = useState(false)
 
   const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -97,10 +103,12 @@ export function DominoGame(_props: GameProps) {
   const langRef = useRef(lang)
   const textRef = useRef(t)
   const screenRef = useRef(screen)
+  const shopRef = useRef(shop)
   useLayoutEffect(() => {
     langRef.current = lang
     textRef.current = t
     screenRef.current = screen
+    shopRef.current = shop
   })
 
   const later = (fn: () => void, ms: number) => {
@@ -121,6 +129,8 @@ export function DominoGame(_props: GameProps) {
     setScreen(next)
     const h = sceneRef.current
     if (!h) return
+    h.setSkin(shopRef.current.skin)
+    h.setSound(shopRef.current.sound)
     if (next.kind === 'level') h.setMode({ kind: 'level', level: LEVELS[next.index] })
     else h.setMode({ kind: next.kind === 'free' ? 'free' : 'idle' })
     h.setEnabled(next.kind !== 'map')
@@ -263,6 +273,8 @@ export function DominoGame(_props: GameProps) {
         sceneRef.current = h
         // Dựng lại màn hình đang mở (lần đầu là bản đồ; bấm "Thử lại" thì giữ màn đang chơi).
         const sc = screenRef.current
+        h.setSkin(shopRef.current.skin)
+        h.setSound(shopRef.current.sound)
         if (sc.kind === 'level') h.setMode({ kind: 'level', level: LEVELS[sc.index] })
         else h.setMode({ kind: sc.kind === 'free' ? 'free' : 'idle' })
         h.setEnabled(sc.kind !== 'map')
@@ -297,6 +309,34 @@ export function DominoGame(_props: GameProps) {
     if (barRef.current) ro.observe(barRef.current)
     return () => ro.disconnect()
   }, [loading, screen.kind])
+
+  /** Chạm một món trong cửa hàng: đã có thì dùng; chưa có mà đủ kẹo thì mua và dùng luôn; thiếu kẹo thì kêu "boing". */
+  const pickItem = (kind: 'skin' | 'sound', id: SkinId | SoundId, price: number) => {
+    const apply = (next: ShopState) => {
+      setShop(next)
+      saveShop(next)
+      if (kind === 'sound') {
+        // Nghe thử: bốn tiếng đổ liên tiếp.
+        for (let i = 0; i < 4; i++) window.setTimeout(() => sfxClack(i, id as SoundId), i * 160)
+      }
+    }
+    const cur = shopRef.current
+    const select = (st: ShopState): ShopState => (kind === 'skin' ? { ...st, skin: id as SkinId } : { ...st, sound: id as SoundId })
+    if (isOwned(cur, id)) {
+      apply(select(cur))
+      return
+    }
+    if (progress.candies < price) {
+      sfxBoing()
+      return
+    }
+    const nextProgress = { ...progress, candies: progress.candies - price }
+    setProgress(nextProgress)
+    saveValue(PROGRESS_KEY, nextProgress)
+    apply(select({ ...cur, owned: [...cur.owned, id] }))
+    sfxChime()
+    playLine(lang, 'common-great')
+  }
 
   const rebuild = () => {
     setResult(null)
@@ -341,12 +381,17 @@ export function DominoGame(_props: GameProps) {
         />
       )}
 
-      {ready && screen.kind === 'map' && (
+      {ready && screen.kind === 'map' && !shopOpen && (
         <LevelMap
           progress={progress}
           onPlay={(index) => open({ kind: 'level', index })}
           onFree={() => open({ kind: 'free' })}
+          onShop={() => setShopOpen(true)}
         />
+      )}
+
+      {ready && screen.kind === 'map' && shopOpen && (
+        <ShopPanel shop={shop} candies={progress.candies} onPick={pickItem} onClose={() => setShopOpen(false)} />
       )}
 
       {ready && screen.kind !== 'map' && (
@@ -455,7 +500,17 @@ export function DominoGame(_props: GameProps) {
 }
 
 /** Bản đồ màn: nút tròn nối bằng đường chấm, màn 1 ở dưới, cổng Sân chơi tự do ở trên cùng (màn ngang: trái → phải). */
-function LevelMap({ progress, onPlay, onFree }: { progress: Progress; onPlay: (i: number) => void; onFree: () => void }) {
+function LevelMap({
+  progress,
+  onPlay,
+  onFree,
+  onShop,
+}: {
+  progress: Progress
+  onPlay: (i: number) => void
+  onFree: () => void
+  onShop: () => void
+}) {
   const { t } = useLanguage()
   const td = t.domino
   const [wide, setWide] = useState(() => window.innerWidth > window.innerHeight * 1.2)
@@ -482,6 +537,9 @@ function LevelMap({ progress, onPlay, onFree }: { progress: Progress; onPlay: (i
           <span aria-hidden="true">🍬</span>
           <b>{progress.candies}</b>
         </span>
+        <button type="button" className="glass dm-chip dm-shop-btn" onClick={onShop} aria-label={td.shop}>
+          <span aria-hidden="true">🛍️</span>
+        </button>
       </div>
       <div className="dm-map-board" role="list" aria-label={td.map}>
         <svg className="dm-map-path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -523,6 +581,87 @@ function LevelMap({ progress, onPlay, onFree }: { progress: Progress; onPlay: (i
             {freeOpen ? '✏️' : '🔒'}
           </span>
         </button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Cửa hàng: hai hàng món (bộ domino, âm thanh). Mỗi món là một ô kính: hình xem trước, tên, và giá kẹo (chưa có),
+ * hoặc dấu ✓ (đang dùng). Thiếu kẹo thì ô mờ đi, ghi số kẹo còn thiếu.
+ */
+function ShopPanel({
+  shop,
+  candies,
+  onPick,
+  onClose,
+}: {
+  shop: ShopState
+  candies: number
+  onPick: (kind: 'skin' | 'sound', id: SkinId | SoundId, price: number) => void
+  onClose: () => void
+}) {
+  const { t } = useLanguage()
+  const td = t.domino
+  const tile = (kind: 'skin' | 'sound', id: SkinId | SoundId, price: number, preview: ReactNode) => {
+    const owned = isOwned(shop, id)
+    const using = kind === 'skin' ? shop.skin === id : shop.sound === id
+    const short = !owned && candies < price
+    const name = td.items[id]
+    const state = using ? td.using : owned ? td.use : short ? td.needMore.replace('{n}', String(price - candies)) : `${price} 🍬`
+    return (
+      <button
+        key={id}
+        type="button"
+        className={`dm-item${using ? ' using' : ''}${short ? ' short' : ''}`}
+        onClick={() => onPick(kind, id, price)}
+        aria-label={`${name} · ${state}`}
+        aria-pressed={using}
+      >
+        <span className="dm-item-preview" aria-hidden="true">
+          {preview}
+        </span>
+        <span className="dm-item-name">{name}</span>
+        <span className="dm-item-price" aria-hidden="true">
+          {using ? '✓' : owned ? '' : `🍬 ${price}`}
+        </span>
+      </button>
+    )
+  }
+  return (
+    <div className="dm-shop">
+      <div className="glass dm-shop-card" role="dialog" aria-label={td.shop}>
+        <div className="dm-shop-head">
+          <span className="dm-shop-title">🛍️ {td.shop}</span>
+          <span className="dm-shop-candies" aria-label={`${td.candies}: ${candies}`}>
+            🍬 <b>{candies}</b>
+          </span>
+          <button type="button" className="dm-shop-close" onClick={onClose} aria-label={td.close}>
+            ✕
+          </button>
+        </div>
+        <span className="dm-shop-label">{td.skins}</span>
+        <div className="dm-shop-row">
+          {SKINS.map((k) =>
+            tile(
+              'skin',
+              k.id,
+              k.price,
+              <svg viewBox="0 0 60 48">
+                {k.palette.slice(0, 3).map((c, i) => (
+                  <rect key={i} x={6 + i * 17} y={8} width={13} height={34} rx={4} fill={c} />
+                ))}
+                <text x="52" y="44" fontSize="16" textAnchor="middle">
+                  {k.icon}
+                </text>
+              </svg>,
+            ),
+          )}
+        </div>
+        <span className="dm-shop-label">{td.sounds}</span>
+        <div className="dm-shop-row">
+          {SOUNDS.map((k) => tile('sound', k.id, k.price, <span className="dm-item-icon">{k.icon}</span>))}
+        </div>
       </div>
     </div>
   )
