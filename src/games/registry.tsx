@@ -10,6 +10,7 @@ import { ColorsGame } from './colors/ColorsGame'
 import { BrickGame } from './bricks/BrickGame'
 import { CompareGame } from './compare/CompareGame'
 import { CountingGame } from './counting/CountingGame'
+import { DominoGame } from './domino/DominoGame'
 import { EarthGame } from './earth/EarthGame'
 import { EggGame } from './eggs/EggGame'
 import { FingersGame } from './fingers/FingersGame'
@@ -28,7 +29,7 @@ import { TracingGame } from './tracing/TracingGame'
 import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'fingers' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space' | 'basketball' | 'blocks' | 'fish' | 'eggs' | 'race' | 'buddies'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'fingers' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space' | 'basketball' | 'blocks' | 'fish' | 'eggs' | 'race' | 'buddies' | 'domino'
 
 export type GameDef = {
   id: GameId
@@ -412,7 +413,21 @@ const blocksIcon = (
   </svg>
 )
 
+// Biểu tượng trò đổ domino: dãy quân màu kẹo đang đổ dần, quân đầu có mặt cười.
+const dominoIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="6" y="80" width="88" height="6" rx="3" fill="#7fcf5f" />
+    <rect x="10" y="32" width="16" height="48" rx="5" fill="#ff5d73" />
+    <circle cx="15.5" cy="46" r="2.6" fill="#1d2433" />
+    <circle cx="22" cy="46" r="2.6" fill="#1d2433" />
+    <path d="M14.5 54 Q19 59 23.5 54" stroke="#1d2433" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+    <rect x="32" y="32" width="16" height="48" rx="5" fill="#ffd23f" transform="rotate(14 48 80)" />
+    <rect x="53" y="32" width="16" height="48" rx="5" fill="#4aa8ff" transform="rotate(34 69 80)" />
+  </svg>
+)
+
 export const GAMES: GameDef[] = [
+  { id: 'domino', color: '#ffe5ec', icon: dominoIcon, component: DominoGame, immersive: true },
   { id: 'buddies', color: '#d6f0ff', icon: buddiesIcon, component: BuddiesGame, immersive: true },
   { id: 'race', color: '#dcedc8', icon: raceIcon, component: RaceGame, immersive: true },
   { id: 'eggs', color: '#fff3c4', icon: eggsIcon, component: EggGame, immersive: true },

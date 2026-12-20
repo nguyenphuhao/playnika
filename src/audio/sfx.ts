@@ -164,3 +164,23 @@ export function sfxPlasma() {
 export function sfxBump() {
   tone('square', 160, 60, 0, 0.2, 0.15)
 }
+
+/** Thang ngũ cung (Đô, Rê, Mi, Son, La) từ Đô 5, đi lên theo quãng tám: tiếng domino đổ nghe như phím đàn. */
+function pentatonic(step: number): number {
+  const notes = [0, 2, 4, 7, 9]
+  const octave = Math.floor(step / notes.length) % 3
+  return 523.25 * 2 ** ((notes[step % notes.length] + 12 * octave) / 12)
+}
+
+/** Đặt một quân domino: tiếng "bụp" nhỏ, cao dần theo thứ tự quân trong nét vẽ. */
+export function sfxPlace(step: number) {
+  const f = pentatonic(step % 10) / 2
+  tone('sine', f * 1.4, f, 0, 0.08, 0.18)
+}
+
+/** Một quân domino đổ: tiếng "tách" gỗ kèm nốt nhạc, cao dần theo số quân đã đổ liên tiếp. */
+export function sfxClack(step: number) {
+  const f = pentatonic(step)
+  tone('square', 2400, 900, 0, 0.025, 0.06)
+  tone('triangle', f, f, 0.005, 0.22, 0.14)
+}

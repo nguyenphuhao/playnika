@@ -1,0 +1,995 @@
+// Cảnh 3D trò "Đổ domino" dựng bằng Babylon.js, vật lý Havok. Chỉ được tải khi mở trò.
+//   - Kiểu hoạt hình: trời chuyển màu (nền CSS sau canvas trong suốt), thảm cỏ tròn để xếp domino, đồi màu phẳng,
+//     cây tròn, mây tròn. Phản chiếu nhẹ từ ảnh trời lọc sẵn (sky.env của trò bowling, Poly Haven, CC0).
+//   - Quân domino là khối bo tròn màu kẹo, hai mặt rộng có mặt cười (mắt to có chấm sáng, má hồng). Đứng yên thì
+//     chớp mắt; quân bên cạnh vừa đổ thì mở to mắt ngạc nhiên; nằm xuống rồi thì nhắm mắt cười.
+//   - Bé kéo ngón tay trên thảm: domino mọc theo nét vẽ, cách đều SPACING. Mỗi quân quay theo hướng giữa đoạn vào và
+//     đoạn ra để chuỗi đổ êm qua chỗ cong; vì vậy quân chỉ có vật lý khi bé nhấc tay (finalize). Bắt đầu kéo từ một
+//     quân có sẵn thì nét vẽ nối tiếp quân đó. Chạm nhanh vào một quân (hoặc gần quân đó, GRAB_PX) thì
+//     đẩy quân đó đổ về phía trước (hướng của nét vẽ). Mũi tên vàng nhấp nhô chỉ quân đầu của nét vừa vẽ.
+//   - Mỗi quân đổ kêu "tách" kèm nốt nhạc cao dần, bắn vài hạt kẹo màu; camera bay theo chỗ đang đổ. Mọi quân nằm
+//     yên thì báo số quân đã đổ (onRunEnd). rebuild() dựng lại mọi quân ở chỗ cũ, clear() dọn hết.
+//   - Quân domino và mặt cười là bản sao (instance) dùng chung hình và vật liệu, nên vẽ nhiều quân vẫn nhẹ.
+// Theo AGENTS.md (iPad): không dùng DefaultRenderingPipeline; màu ACES đặt ở imageProcessingConfiguration; khử răng
+// cưa của canvas; mất WebGL không coi là lỗi.
+
+import HavokPhysics from '@babylonjs/havok'
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
+import { Engine } from '@babylonjs/core/Engines/engine'
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight'
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight'
+import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator'
+import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent'
+import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration'
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
+import { CubeTexture } from '@babylonjs/core/Materials/Textures/cubeTexture'
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
+import '@babylonjs/core/Materials/Textures/Loaders/envTextureLoader'
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color'
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector'
+import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
+import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder'
+import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder'
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder'
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder'
+import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder'
+import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh'
+import '@babylonjs/core/Meshes/instancedMesh'
+import { Mesh } from '@babylonjs/core/Meshes/mesh'
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
+import { PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin'
+import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate'
+import '@babylonjs/core/Physics/joinedPhysicsEngineComponent'
+import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin'
+// Các phần Babylon cần nạp trước (side effect) khi import từng file: tia chạm.
+import '@babylonjs/core/Culling/ray'
+import { Scene } from '@babylonjs/core/scene'
+import { sfxClack, sfxPlace } from '../../audio/sfx'
+import { havokWasmUrl, loadHavokWasm } from '../bowling/havokWasm'
+
+const SKY = `${import.meta.env.BASE_URL}assets/bowling`
+/** Đợi ảnh và shader tối đa chừng này rồi vẽ cảnh luôn. */
+const READY_TIMEOUT_MS = 6000
+/** Trọng lực mạnh hơn thật để quân domino cao 1 đơn vị đổ nhanh, giống domino đồ chơi nhỏ. */
+const GRAVITY = new Vector3(0, -24, 0)
+
+// Kích thước quân domino (đơn vị cảnh): cao, rộng, dày.
+const H = 1
+const W = 0.56
+const D = 0.17
+/** Khoảng cách giữa hai quân liền nhau trên nét vẽ. */
+const SPACING = 0.6
+/** Hai quân không được đứng gần nhau hơn chừng này (trừ quân liền trước trên cùng nét vẽ). */
+const MIN_GAP = 0.46
+/** Bán kính thảm cỏ, chỗ được xếp domino. */
+const FIELD_R = 4.8
+/** Số quân tối đa (vật lý nặng trên iPad nếu nhiều hơn). */
+export const MAX_DOMINOES = 120
+/** Lực đẩy vào đỉnh quân domino khi bé chạm. */
+const PUSH = 0.55
+/** Nghiêng quá góc này (radian) thì tính là đã đổ. */
+const FALL_TILT = 0.45
+/** Đổ liên tiếp mà không quân nào đổ thêm trong chừng này (ms) và mọi quân nằm yên thì hết lượt. */
+const QUIET_MS = 1100
+/** Chạm trong khoảng này (px) mà không kéo xa thì là chạm để đẩy. */
+const TAP_PX = 12
+/** Chạm cách quân domino (trên màn hình) không quá chừng này (px) thì vẫn tính là chạm trúng quân đó. */
+const GRAB_PX = 34
+
+// Màu kẹo tươi: đỏ hồng, cam, vàng, xanh lá, xanh dương, tím. Quân nối tiếp đổi màu như cầu vồng.
+const PALETTE = ['#ff5d73', '#ff9f43', '#ffd23f', '#5fd36b', '#4aa8ff', '#b67cff']
+
+type Expr = 'smile' | 'blink' | 'surprised' | 'happy'
+const EXPRS: Expr[] = ['smile', 'blink', 'surprised', 'happy']
+
+export type DominoHandle = {
+  /** Dựng lại mọi quân ở chỗ cũ (sau một lượt đổ), cho xếp tiếp. */
+  rebuild: () => void
+  /** Dọn hết domino. */
+  clear: () => void
+  /** Cho phép hoặc chặn vẽ, đẩy (ví dụ khi đang hiện thẻ kết quả). */
+  setEnabled: (on: boolean) => void
+  /** Chỗ bị thẻ kính che ở trên và dưới (px), để camera đặt thảm cỏ vào phần còn trống. */
+  setInsets: (top: number, bottom: number) => void
+  /** Bắn pháo kẹo ở chỗ quân đổ cuối cùng (khi đổ hết hoặc phá kỷ lục). */
+  celebrate: () => void
+  destroy: () => void
+}
+
+export type DominoEvents = {
+  /** Bước đang làm khi dựng cảnh, cho màn hình tải: đợi vật lý (wasm), rồi dựng cảnh. */
+  onStage?: (stage: 'physics' | 'scene') => void
+  /** Số quân trên thảm vừa đổi. */
+  onCount: (n: number) => void
+  /** Bé bắt đầu hoặc thôi kéo ngón tay vẽ. */
+  onDrawing?: (on: boolean) => void
+  /** Bé vừa đẩy một quân, chuỗi bắt đầu đổ. */
+  onRunStart: () => void
+  /** Thêm một quân đổ trong lượt này (n: số quân đã đổ). */
+  onFall: (n: number) => void
+  /** Mọi quân đã nằm yên: số quân đổ trong lượt và tổng số quân. */
+  onRunEnd: (fallen: number, total: number) => void
+}
+
+type Domino = {
+  body: InstancedMesh
+  /** Thân vật lý. Quân đang vẽ dở (bé chưa nhấc tay) chưa có, để còn xoay theo đường cong. */
+  agg: PhysicsAggregate | null
+  /** Hiệu ứng mọc lên (0 → 1). */
+  grow: number
+  faces: InstancedMesh[]
+  expr: Expr
+  color: number
+  x: number
+  z: number
+  yaw: number
+  dir: Vector3
+  fallen: boolean
+  surprisedUntil: number
+  blinkAt: number
+  blinkUntil: number
+}
+
+/**
+ * Khối hộp bo tròn các cạnh (w × h × d, bán kính bo r). Mỗi mặt là lưới điểm trên hộp đầy đủ; điểm được kéo vào
+ * lõi hộp thu nhỏ rồi đẩy ra đúng r theo hướng từ lõi: phần giữa mặt giữ phẳng, cạnh và góc tròn.
+ */
+function roundedBox(name: string, w: number, h: number, d: number, r: number, scene: Scene): Mesh {
+  const half = [w / 2, h / 2, d / 2]
+  const inner = half.map((v) => v - r)
+  const steps = 4
+  // Toạ độ theo một trục: phần bo bên âm, rồi phần bo bên dương (phần phẳng ở giữa là một ô).
+  const axis = (k: number) => {
+    const out: number[] = []
+    for (let i = 0; i <= steps; i++) out.push(-inner[k] - r * Math.cos((i / steps) * (Math.PI / 2)))
+    for (let i = 0; i <= steps; i++) out.push(inner[k] + r * Math.sin((i / steps) * (Math.PI / 2)))
+    return out
+  }
+  const positions: number[] = []
+  const normals: number[] = []
+  const indices: number[] = []
+  // Mỗi mặt: trục pháp tuyến n (dấu s), hai trục u, v trên mặt.
+  const faces: [number, number, number, number][] = [
+    [0, 1, 1, 2],
+    [0, -1, 2, 1],
+    [1, 1, 2, 0],
+    [1, -1, 0, 2],
+    [2, 1, 0, 1],
+    [2, -1, 1, 0],
+  ]
+  for (const [n, s, u, v] of faces) {
+    const us = axis(u)
+    const vs = axis(v)
+    const base = positions.length / 3
+    for (const vv of vs) {
+      for (const uu of us) {
+        const p = [0, 0, 0]
+        p[n] = s * half[n]
+        p[u] = uu
+        p[v] = vv
+        const c = p.map((x, k) => Math.max(-inner[k], Math.min(inner[k], x)))
+        const dx = p[0] - c[0]
+        const dy = p[1] - c[1]
+        const dz = p[2] - c[2]
+        const len = Math.hypot(dx, dy, dz) || 1
+        positions.push(c[0] + (dx / len) * r, c[1] + (dy / len) * r, c[2] + (dz / len) * r)
+        normals.push(dx / len, dy / len, dz / len)
+      }
+    }
+    const cols = us.length
+    for (let j = 0; j < vs.length - 1; j++) {
+      for (let i = 0; i < cols - 1; i++) {
+        const a = base + j * cols + i
+        indices.push(a, a + 1, a + cols + 1, a, a + cols + 1, a + cols)
+      }
+    }
+  }
+  const mesh = new Mesh(name, scene)
+  const vd = new VertexData()
+  vd.positions = positions
+  vd.normals = normals
+  vd.indices = indices
+  vd.applyToMesh(mesh)
+  return mesh
+}
+
+/** Vẽ mặt cười lên ảnh trong suốt (256 × 256): mắt to có chấm sáng, má hồng, miệng theo nét mặt. */
+function faceTexture(scene: Scene, expr: Expr): DynamicTexture {
+  const tex = new DynamicTexture(`face-${expr}`, { width: 256, height: 256 }, scene, true)
+  tex.hasAlpha = true
+  const c = tex.getContext() as CanvasRenderingContext2D
+  c.clearRect(0, 0, 256, 256)
+  const ink = '#2a2140'
+  // Má hồng.
+  c.fillStyle = 'rgba(255, 120, 150, 0.55)'
+  for (const x of [52, 204]) {
+    c.beginPath()
+    c.ellipse(x, 150, 24, 16, 0, 0, Math.PI * 2)
+    c.fill()
+  }
+  c.lineCap = 'round'
+  c.lineJoin = 'round'
+  // Mắt.
+  for (const x of [86, 170]) {
+    if (expr === 'blink' || expr === 'happy') {
+      c.strokeStyle = ink
+      c.lineWidth = 11
+      c.beginPath()
+      if (expr === 'happy') c.arc(x, 112, 20, Math.PI * 1.15, Math.PI * 1.85)
+      else c.arc(x, 96, 22, Math.PI * 0.2, Math.PI * 0.8)
+      c.stroke()
+      continue
+    }
+    const r = expr === 'surprised' ? 36 : 30
+    c.fillStyle = '#ffffff'
+    c.beginPath()
+    c.ellipse(x, 100, r * 0.86, r, 0, 0, Math.PI * 2)
+    c.fill()
+    c.strokeStyle = ink
+    c.lineWidth = 5
+    c.stroke()
+    const pr = expr === 'surprised' ? 13 : 19
+    c.fillStyle = ink
+    c.beginPath()
+    c.arc(x + 2, 106, pr, 0, Math.PI * 2)
+    c.fill()
+    c.fillStyle = '#ffffff'
+    c.beginPath()
+    c.arc(x + 8, 97, pr * 0.38, 0, Math.PI * 2)
+    c.fill()
+  }
+  // Miệng.
+  c.strokeStyle = ink
+  c.fillStyle = ink
+  c.lineWidth = 10
+  if (expr === 'surprised') {
+    c.beginPath()
+    c.ellipse(128, 180, 17, 22, 0, 0, Math.PI * 2)
+    c.fill()
+  } else if (expr === 'happy') {
+    c.beginPath()
+    c.moveTo(92, 160)
+    c.quadraticCurveTo(128, 222, 164, 160)
+    c.closePath()
+    c.fill()
+    c.fillStyle = '#ff7a9a'
+    c.beginPath()
+    c.ellipse(128, 190, 15, 9, 0, 0, Math.PI * 2)
+    c.fill()
+  } else {
+    c.beginPath()
+    c.arc(128, 150, 32, Math.PI * 0.2, Math.PI * 0.8)
+    c.stroke()
+  }
+  tex.update()
+  return tex
+}
+
+export async function createDominoScene(canvas: HTMLCanvasElement, events: DominoEvents): Promise<DominoHandle> {
+  // Mất WebGL giữa chừng thì Babylon tự dựng lại khi trình duyệt trả WebGL, nên không coi là lỗi. Lỗi thật khi dựng
+  // cảnh thì giải phóng WebGL rồi báo ra để trò hiện nút "Thử lại".
+  const engine = new Engine(canvas, true, { stencil: false, preserveDrawingBuffer: false, alpha: true }, false)
+  try {
+    return await buildScene(engine, canvas, events)
+  } catch (e) {
+    engine.dispose()
+    throw e
+  }
+}
+
+/** Khởi tạo Havok: dùng file wasm DominoGame đã tải trước; lỗi thì để Havok tự tải. */
+function initHavok() {
+  return loadHavokWasm()
+    .then((wasmBinary) => HavokPhysics({ wasmBinary }))
+    .catch((e) => {
+      console.warn('Domino: Havok từ wasm tải trước lỗi, thử tải lại', e)
+      return HavokPhysics({ locateFile: () => havokWasmUrl })
+    })
+}
+
+async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: DominoEvents): Promise<DominoHandle> {
+  const havokReady = initHavok()
+  engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 2))
+
+  const scene = new Scene(engine)
+  // Trong suốt: trời chuyển màu là nền CSS phía sau canvas.
+  scene.clearColor = new Color4(0, 0, 0, 0)
+  scene.skipPointerMovePicking = true
+
+  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(`${SKY}/sky.env`, scene)
+  scene.environmentIntensity = 0.6
+  const ip = scene.imageProcessingConfiguration
+  ip.toneMappingEnabled = true
+  ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES
+  ip.exposure = 1.15
+  ip.contrast = 1.05
+
+  const camera = new FreeCamera('cam', new Vector3(0, 12, -10), scene)
+  camera.minZ = 0.1
+  camera.maxZ = 400
+  camera.fov = 0.75
+  camera.inputs.clear()
+
+  const sun = new DirectionalLight('sun', new Vector3(0.4, -0.85, 0.35), scene)
+  sun.position = new Vector3(-12, 26, -10)
+  sun.intensity = 2.2
+  sun.shadowMinZ = 1
+  sun.shadowMaxZ = 60
+  const fill = new HemisphericLight('fill', new Vector3(0, 1, -0.3), scene)
+  fill.intensity = 0.55
+  fill.groundColor = new Color3(0.6, 0.75, 0.55)
+  const shadows = new ShadowGenerator(1024, sun)
+  shadows.usePercentageCloserFiltering = true
+  shadows.bias = 0.004
+  shadows.setDarkness(0.45)
+
+  // ---------- Vật liệu ----------
+  const pbr = (name: string, hex: string, rough = 0.8) => {
+    const m = new PBRMaterial(name, scene)
+    m.albedoColor = Color3.FromHexString(hex).toLinearSpace()
+    m.metallic = 0
+    m.roughness = rough
+    return m
+  }
+  const flat = (name: string, hex: string, glow = 0.25) => {
+    const m = new StandardMaterial(name, scene)
+    const c = Color3.FromHexString(hex)
+    m.diffuseColor = c
+    m.emissiveColor = c.scale(glow)
+    m.specularColor = Color3.Black()
+    return m
+  }
+
+  // ---------- Cảnh: cỏ, thảm cỏ tròn, đồi, cây, mây ----------
+  const ground = CreateGround('ground', { width: 300, height: 300 }, scene)
+  ground.material = pbr('grass', '#6cc95a', 0.95)
+  ground.receiveShadows = true
+  ground.isPickable = false
+
+  const rug = CreateDisc('rug', { radius: FIELD_R + 0.4, tessellation: 72 }, scene)
+  rug.rotation.x = Math.PI / 2
+  rug.position.y = 0.006
+  rug.material = pbr('rug', '#9be37c', 0.95)
+  rug.receiveShadows = true
+  rug.isPickable = false
+  const rim = CreateTorus('rim', { diameter: (FIELD_R + 0.4) * 2, thickness: 0.28, tessellation: 72 }, scene)
+  rim.position.y = 0.02
+  rim.scaling.y = 0.35
+  rim.material = pbr('rim', '#fff1c1', 0.6)
+  rim.receiveShadows = true
+  rim.isPickable = false
+
+  // Đồi tròn màu phẳng ở xa.
+  const hillMats = [pbr('hill1', '#57b947', 0.95), pbr('hill2', '#7fd35f', 0.95), pbr('hill3', '#46a83f', 0.95)]
+  ;[
+    [-34, 46, 18, 0],
+    [-6, 58, 24, 1],
+    [26, 50, 20, 2],
+    [52, 30, 16, 1],
+    [-56, 20, 16, 2],
+    [44, 62, 20, 0],
+  ].forEach(([x, z, r, k], i) => {
+    const h = CreateSphere(`hill${i}`, { diameter: r * 2, segments: 16 }, scene)
+    h.scaling.y = 0.42
+    h.position.set(x, -r * 0.08, z)
+    h.material = hillMats[k]
+    h.isPickable = false
+  })
+
+  // Cây tròn: thân nâu, tán xanh hai quả cầu. Dùng chung hình (instance).
+  const trunk = CreateCylinder('trunk', { height: 1.6, diameterTop: 0.35, diameterBottom: 0.5, tessellation: 10 }, scene)
+  trunk.material = pbr('trunk', '#a8714a')
+  trunk.position.y = 0.8
+  const crown = CreateSphere('crown', { diameter: 2.2, segments: 14 }, scene)
+  crown.material = pbr('crown', '#3fae4c', 0.9)
+  crown.position.y = 2.3
+  const crown2 = CreateSphere('crown2', { diameter: 1.5, segments: 12 }, scene)
+  crown2.material = pbr('crown2', '#5fca5a', 0.9)
+  crown2.position.set(0.5, 3.1, -0.3)
+  const tree = Mesh.MergeMeshes([trunk, crown, crown2], true, true, undefined, false, true)!
+  tree.isPickable = false
+  tree.setEnabled(false)
+  const treeSpots: [number, number, number][] = [
+    [-7.6, 4, 1.1],
+    [-8.4, -1.5, 0.9],
+    [7.8, 4.6, 1.2],
+    [8.6, -0.8, 0.85],
+    [-5, 9, 1.3],
+    [5.4, 9.6, 1],
+    [0, 12, 1.4],
+    [-11, 9, 1.2],
+    [11, 8, 1.1],
+  ]
+  treeSpots.forEach(([x, z, s], i) => {
+    const t = tree.createInstance(`tree${i}`)
+    t.position.set(x, 0, z)
+    t.scaling.setAll(s)
+    t.rotation.y = i * 1.7
+    shadows.addShadowCaster(t)
+  })
+
+  // Hoa nhỏ quanh thảm.
+  const flower = CreateSphere('flower', { diameter: 0.22, segments: 6 }, scene)
+  flower.material = flat('flower', '#ffffff', 0.4)
+  flower.isPickable = false
+  flower.setEnabled(false)
+  const flowerPink = flower.clone('flowerPink')
+  flowerPink.material = flat('flowerPink', '#ff9ec4', 0.4)
+  for (let i = 0; i < 46; i++) {
+    const a = i * 2.399
+    const r = FIELD_R + 1.2 + ((i * 37) % 50) / 10
+    const f = (i % 3 ? flower : flowerPink).createInstance(`fl${i}`)
+    f.position.set(Math.cos(a) * r, 0.08, Math.sin(a) * r)
+  }
+
+  // Mây tròn trôi chậm.
+  const cloudBase = Mesh.MergeMeshes(
+    [
+      [0, 0, 1.6],
+      [1.7, 0.5, 2],
+      [3.6, 0, 1.4],
+      [-1.5, -0.1, 1.2],
+      [1, -0.3, 1.4],
+    ].map(([x, y, r], i) => {
+      const m = CreateSphere(`cl${i}`, { diameter: r * 2, segments: 12 }, scene)
+      m.position.set(x, y, 0)
+      return m
+    }),
+    true,
+  )!
+  cloudBase.material = flat('cloud', '#ffffff', 0.8)
+  cloudBase.isPickable = false
+  cloudBase.setEnabled(false)
+  const clouds = [
+    [-30, 26, 70],
+    [10, 32, 80],
+    [40, 24, 66],
+    [-60, 30, 50],
+  ].map(([x, y, z], i) => {
+    const c = cloudBase.createInstance(`cloud${i}`)
+    c.position.set(x, y, z)
+    c.scaling.set(2, 1.4, 1.4)
+    return c
+  })
+
+  // ---------- Quân domino: thân bo tròn (mỗi màu một bản gốc), mặt cười (mỗi nét mặt một bản gốc) ----------
+  const bodySrc = PALETTE.map((hex, i) => {
+    const m = roundedBox(`domino${i}`, W, H, D, 0.07, scene)
+    const mat = pbr(`dominoMat${i}`, hex, 0.35)
+    mat.clearCoat.isEnabled = true
+    mat.clearCoat.intensity = 0.6
+    mat.backFaceCulling = false
+    m.material = mat
+    m.isPickable = true
+    m.setEnabled(false)
+    shadows.addShadowCaster(m)
+    m.receiveShadows = true
+    return m
+  })
+  const faceSrc = Object.fromEntries(
+    EXPRS.map((expr) => {
+      const m = CreatePlane(`face-${expr}`, { size: 0.46 }, scene)
+      const mat = new StandardMaterial(`faceMat-${expr}`, scene)
+      mat.diffuseTexture = faceTexture(scene, expr)
+      mat.useAlphaFromDiffuseTexture = true
+      mat.emissiveColor = new Color3(0.35, 0.35, 0.35)
+      mat.specularColor = Color3.Black()
+      m.material = mat
+      m.isPickable = false
+      m.setEnabled(false)
+      return [expr, m]
+    }),
+  ) as Record<Expr, Mesh>
+
+  // Mũi tên vàng nhấp nhô chỉ quân cần chạm để đẩy: hình phẳng luôn quay về phía camera, viền trắng cho dễ thấy.
+  const arrowTex = new DynamicTexture('arrowTex', { width: 128, height: 160 }, scene, true)
+  arrowTex.hasAlpha = true
+  {
+    const c = arrowTex.getContext() as CanvasRenderingContext2D
+    c.clearRect(0, 0, 128, 160)
+    c.beginPath()
+    c.moveTo(64, 150)
+    c.lineTo(118, 84)
+    c.lineTo(84, 84)
+    c.lineTo(84, 12)
+    c.lineTo(44, 12)
+    c.lineTo(44, 84)
+    c.lineTo(10, 84)
+    c.closePath()
+    c.lineJoin = 'round'
+    c.lineWidth = 14
+    c.strokeStyle = '#ffffff'
+    c.stroke()
+    c.fillStyle = '#ffb300'
+    c.fill()
+    arrowTex.update()
+  }
+  const arrow = CreatePlane('arrow', { width: 0.64, height: 0.8 }, scene)
+  const arrowMat = new StandardMaterial('arrowMat', scene)
+  arrowMat.diffuseTexture = arrowTex
+  arrowMat.emissiveTexture = arrowTex
+  arrowMat.useAlphaFromDiffuseTexture = true
+  arrowMat.disableLighting = true
+  arrowMat.backFaceCulling = false
+  arrow.material = arrowMat
+  arrow.billboardMode = Mesh.BILLBOARDMODE_ALL
+  arrow.isPickable = false
+  arrow.setEnabled(false)
+
+  // Hạt kẹo màu bay lên khi quân đổ.
+  const sparkSrc = PALETTE.map((hex, i) => {
+    const m = CreateSphere(`spark${i}`, { diameter: 0.14, segments: 6 }, scene)
+    m.material = flat(`sparkMat${i}`, hex, 0.7)
+    m.isPickable = false
+    m.setEnabled(false)
+    return m
+  })
+  type Spark = { mesh: InstancedMesh; v: Vector3; life: number; max: number }
+  const sparks: Spark[] = []
+  const burst = (at: Vector3, n: number, power: number) => {
+    for (let i = 0; i < n; i++) {
+      if (sparks.length > 120) sparks.shift()?.mesh.dispose()
+      const mesh = sparkSrc[(Math.random() * sparkSrc.length) | 0].createInstance('spark')
+      mesh.position.copyFrom(at)
+      const a = Math.random() * Math.PI * 2
+      const s = (0.6 + Math.random()) * power
+      const max = 0.7 + Math.random() * 0.5
+      sparks.push({ mesh, v: new Vector3(Math.cos(a) * s, (2.5 + Math.random() * 2) * power, Math.sin(a) * s), life: max, max })
+    }
+  }
+
+  // ---------- Vật lý ----------
+  events.onStage?.('physics')
+  const havok = await havokReady
+  events.onStage?.('scene')
+  scene.enablePhysics(GRAVITY, new HavokPlugin(true, havok))
+  const floor = CreateGround('floor', { width: 80, height: 80 }, scene)
+  floor.isVisible = false
+  floor.isPickable = false
+  new PhysicsAggregate(floor, PhysicsShapeType.BOX, { mass: 0, friction: 0.7, restitution: 0.05 }, scene)
+
+  // ---------- Domino ----------
+  let dominoes: Domino[] = []
+  let colorCounter = 0
+  const tmpV = new Vector3()
+
+  const setExpr = (d: Domino, expr: Expr) => {
+    if (d.expr === expr) return
+    d.expr = expr
+    d.faces.forEach((f) => f.dispose())
+    d.faces = makeFaces(d.body, expr)
+  }
+  const makeFaces = (body: InstancedMesh, expr: Expr) =>
+    [1, -1].map((side) => {
+      const f = faceSrc[expr].createInstance('face')
+      f.parent = body
+      f.position.set(0, 0.12, side * (D / 2 + 0.004))
+      // Mặt phẳng mặc định quay về -z: mặt phía +z xoay nửa vòng.
+      f.rotation.y = side > 0 ? Math.PI : 0
+      return f
+    })
+
+  const makeBody = (body: InstancedMesh, x: number, z: number, yaw: number, drop: number) => {
+    body.position.set(x, H / 2 + 0.002 + drop, z)
+    body.rotationQuaternion = Quaternion.FromEulerAngles(0, yaw, 0)
+    return new PhysicsAggregate(
+      body,
+      PhysicsShapeType.BOX,
+      { mass: 1, friction: 0.45, restitution: 0.02, extents: new Vector3(W, H, D) },
+      scene,
+    )
+  }
+
+  /** Thêm một quân đang vẽ dở: đứng trên thảm, chưa có vật lý (finalize() gắn sau khi bé nhấc tay). */
+  const addDomino = (x: number, z: number, dir: Vector3, step: number): Domino => {
+    const color = colorCounter++ % PALETTE.length
+    const yaw = Math.atan2(dir.x, dir.z)
+    const body = bodySrc[color].createInstance(`d${colorCounter}`)
+    body.isPickable = true
+    body.position.set(x, H / 2 + 0.002, z)
+    body.rotationQuaternion = Quaternion.FromEulerAngles(0, yaw, 0)
+    body.scaling.setAll(0.2)
+    const now = performance.now()
+    const d: Domino = {
+      body,
+      agg: null,
+      grow: 0,
+      faces: makeFaces(body, 'smile'),
+      expr: 'smile',
+      color,
+      x,
+      z,
+      yaw,
+      dir: dir.clone(),
+      fallen: false,
+      surprisedUntil: 0,
+      blinkAt: now + 1500 + Math.random() * 4000,
+      blinkUntil: 0,
+    }
+    body.metadata = { domino: d }
+    dominoes.push(d)
+    sfxPlace(step)
+    events.onCount(dominoes.length)
+    return d
+  }
+
+  const turnTo = (d: Domino, dir: Vector3) => {
+    d.yaw = Math.atan2(dir.x, dir.z)
+    d.dir.set(Math.sin(d.yaw), 0, Math.cos(d.yaw))
+    d.body.rotationQuaternion = Quaternion.FromEulerAngles(0, d.yaw, 0)
+  }
+
+  /** Bé nhấc tay: gắn thân vật lý cho các quân vừa vẽ. */
+  const finalize = (list: Domino[]) => {
+    for (const d of list) {
+      if (d.agg || !dominoes.includes(d)) continue
+      d.grow = 1
+      d.body.scaling.setAll(1)
+      d.agg = makeBody(d.body, d.x, d.z, d.yaw, 0)
+    }
+  }
+
+  const canPlace = (x: number, z: number) => {
+    if (dominoes.length >= MAX_DOMINOES) return false
+    if (Math.hypot(x, z) > FIELD_R - 0.35) return false
+    for (const d of dominoes) if (Math.hypot(d.x - x, d.z - z) < MIN_GAP) return false
+    return true
+  }
+
+  // ---------- Trạng thái ----------
+  // build: đang xếp (vẽ, đẩy được); run: chuỗi đang đổ; done: đã nằm yên, chờ trò gọi rebuild() hoặc clear().
+  let phase: 'build' | 'run' | 'done' = 'build'
+  let enabled = true
+  let chain = 0
+  let lastFall = 0
+  let runStart = 0
+  let hint: Domino | null = null
+  // Quân bé đẩy ở lượt trước: dựng lại thì mũi tên chỉ lại quân này.
+  let lastPushed: Domino | null = null
+  const focus = new Vector3(0, 0, 0)
+  let lastFallen: Domino | null = null
+  let insets = { top: 0, bottom: 0 }
+
+  const push = (d: Domino) => {
+    phase = 'run'
+    chain = 0
+    lastFall = performance.now()
+    runStart = lastFall
+    hint = null
+    lastPushed = d
+    focus.set(d.x, 0, d.z)
+    const top = d.body.position.add(new Vector3(0, H * 0.45, 0))
+    d.agg?.body.applyImpulse(d.dir.scale(PUSH), top)
+    events.onRunStart()
+  }
+
+  // ---------- Chạm và kéo ----------
+  const groundPoint = (clientX: number, clientY: number): Vector3 | null => {
+    const rect = canvas.getBoundingClientRect()
+    const ray = scene.createPickingRay(clientX - rect.left, clientY - rect.top, Matrix.Identity(), camera)
+    if (ray.direction.y > -1e-4) return null
+    const t = -ray.origin.y / ray.direction.y
+    return ray.origin.add(ray.direction.scale(t))
+  }
+  const pickDomino = (clientX: number, clientY: number): Domino | null => {
+    const rect = canvas.getBoundingClientRect()
+    const x = clientX - rect.left
+    const y = clientY - rect.top
+    const hit = scene.pick(x, y, (m) => !!m.metadata?.domino)
+    const picked = hit?.pickedMesh?.metadata?.domino as Domino | undefined
+    if (picked && !picked.fallen) return picked
+    // Ngón tay bé to, quân domino nhỏ: chạm gần quân nào nhất (trên màn hình) thì lấy quân đó.
+    const level = engine.getHardwareScalingLevel()
+    const vp = camera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight())
+    const tm = scene.getTransformMatrix()
+    let best: Domino | null = null
+    let bestD = GRAB_PX
+    for (const d of dominoes) {
+      if (d.fallen) continue
+      for (const hy of [0.2, 0.5, 0.85]) {
+        const sp = Vector3.Project(new Vector3(d.x, H * hy, d.z), Matrix.IdentityReadOnly, tm, vp)
+        const dist = Math.hypot(sp.x * level - x, sp.y * level - y)
+        if (dist < bestD) {
+          bestD = dist
+          best = d
+        }
+      }
+    }
+    return best
+  }
+
+  type Stroke = {
+    id: number
+    sx: number
+    sy: number
+    tap: Domino | null
+    start: Vector3 | null
+    /** Chỗ quân cuối cùng trên nét vẽ (kể cả chỗ bỏ trống vì trùng quân khác), để đo khoảng cách quân tiếp theo. */
+    last: { x: number; z: number } | null
+    /** Quân vừa đặt trên nét vẽ (chưa có vật lý), để xoay theo đường cong khi có quân sau. */
+    prev: Domino | null
+    prevIn: Vector3 | null
+    pending: Domino[]
+    step: number
+    first: Domino | null
+  }
+  let stroke: Stroke | null = null
+
+  const place = (s: Stroke, x: number, z: number, dir: Vector3) => {
+    if (!canPlace(x, z)) {
+      s.prev = null
+      s.last = { x, z }
+      return
+    }
+    // Quân trước quay theo hướng giữa đoạn vào và đoạn ra (đường phân giác), để chuỗi đổ êm qua chỗ cong.
+    if (s.prev) turnTo(s.prev, s.prevIn ? s.prevIn.add(dir) : dir)
+    const d = addDomino(x, z, dir, s.step++)
+    s.pending.push(d)
+    s.first ??= d
+    s.prev = d
+    s.prevIn = s.last ? dir.clone() : null
+    s.last = { x, z }
+  }
+
+  // Quân mới đặt cách quân trước đúng SPACING, theo hướng tới chỗ ngón tay đang chạm.
+  const feed = (s: Stroke, p: Vector3) => {
+    if (!s.last) {
+      if (!s.start || Math.hypot(p.x - s.start.x, p.z - s.start.z) < SPACING * 0.5) return
+      place(s, s.start.x, s.start.z, new Vector3(p.x - s.start.x, 0, p.z - s.start.z).normalize())
+      if (!s.last) s.last = { x: s.start.x, z: s.start.z }
+    }
+    for (let guard = 0; guard < 40; guard++) {
+      const last: { x: number; z: number } = s.last!
+      const dx = p.x - last.x
+      const dz = p.z - last.z
+      const len = Math.hypot(dx, dz)
+      if (len < SPACING) break
+      const dir = new Vector3(dx / len, 0, dz / len)
+      // Chỗ không đặt được (trùng quân khác, ra ngoài thảm) thì bỏ qua nhưng vẫn đi tiếp theo nét vẽ.
+      place(s, last.x + dir.x * SPACING, last.z + dir.z * SPACING, dir)
+    }
+  }
+
+  const onDown = (e: PointerEvent) => {
+    if (stroke || !enabled || phase !== 'build' || !e.isPrimary) return
+    canvas.setPointerCapture(e.pointerId)
+    const tap = pickDomino(e.clientX, e.clientY)
+    const p = groundPoint(e.clientX, e.clientY)
+    const start = p && Math.hypot(p.x, p.z) <= FIELD_R ? p : null
+    stroke = { id: e.pointerId, sx: e.clientX, sy: e.clientY, tap, start, last: null, prev: null, prevIn: null, pending: [], step: 0, first: null }
+  }
+  const onMove = (e: PointerEvent) => {
+    const s = stroke
+    if (!s || s.id !== e.pointerId) return
+    if (s.tap) {
+      if (Math.hypot(e.clientX - s.sx, e.clientY - s.sy) < TAP_PX) return
+      // Kéo từ một quân có sẵn: nét vẽ nối tiếp quân đó.
+      s.last = { x: s.tap.x, z: s.tap.z }
+      s.tap = null
+    }
+    const p = groundPoint(e.clientX, e.clientY)
+    if (!p) return
+    // Bắt đầu kéo ngoài thảm: nét vẽ tính từ chỗ ngón tay vào tới thảm.
+    if (!s.start && !s.last) {
+      if (Math.hypot(p.x, p.z) > FIELD_R - 0.35) return
+      s.start = p
+    }
+    if (s.step === 0) events.onDrawing?.(true)
+    feed(s, p)
+  }
+  const onUp = (e: PointerEvent) => {
+    const s = stroke
+    if (!s || s.id !== e.pointerId) return
+    stroke = null
+    events.onDrawing?.(false)
+    finalize(s.pending)
+    if (s.tap && !s.tap.fallen && enabled && phase === 'build') {
+      push(s.tap)
+      return
+    }
+    if (s.first) hint = s.first
+  }
+  const onCancel = (e: PointerEvent) => {
+    if (stroke?.id !== e.pointerId) return
+    finalize(stroke.pending)
+    stroke = null
+    events.onDrawing?.(false)
+  }
+  canvas.addEventListener('pointerdown', onDown)
+  canvas.addEventListener('pointermove', onMove)
+  canvas.addEventListener('pointerup', onUp)
+  canvas.addEventListener('pointercancel', onCancel)
+
+  // ---------- Camera ----------
+  // Nhìn xiên xuống thảm cỏ từ phía trước. Lúc đổ thì lại gần và bay theo chỗ đang đổ.
+  const PITCH = 0.72
+  const camTarget = new Vector3(0, 0, 0)
+  let camDist = 20
+  const homeView = () => {
+    const w = engine.getRenderWidth()
+    const h = engine.getRenderHeight()
+    const level = engine.getHardwareScalingLevel()
+    const cssH = h * level
+    const tanV = Math.tan(camera.fov / 2)
+    const tanH = tanV * (w / h)
+    const frac = Math.max(0.4, (cssH - insets.top - insets.bottom) / cssH)
+    const R = FIELD_R + 0.8
+    const dist = Math.max(R / tanH, (R * Math.sin(PITCH) + 1.2) / (tanV * frac)) * 1.02
+    // Dời tâm nhìn để thảm nằm giữa phần không bị thẻ kính che.
+    const shift = ((insets.top - insets.bottom) / cssH) * dist * tanV
+    return { target: new Vector3(0, 0, shift / Math.sin(PITCH)), dist }
+  }
+  {
+    const v = homeView()
+    camTarget.copyFrom(v.target)
+    camDist = v.dist
+  }
+  const placeCamera = () => {
+    camera.position.set(camTarget.x, camTarget.y + Math.sin(PITCH) * camDist, camTarget.z - Math.cos(PITCH) * camDist)
+    camera.setTarget(camTarget)
+  }
+  placeCamera()
+
+  // ---------- Mỗi khung hình ----------
+  const lin = new Vector3()
+  const ang = new Vector3()
+  let t = 0
+  scene.onBeforeRenderObservable.add(() => {
+    const dt = Math.min(0.05, engine.getDeltaTime() / 1000)
+    t += dt
+    const now = performance.now()
+    let moving = false
+
+    for (const d of dominoes) {
+      if (d.grow < 1) {
+        // Mọc lên, nảy nhẹ (ease-out-back).
+        d.grow = Math.min(1, d.grow + dt * 6)
+        const u = d.grow - 1
+        d.body.scaling.setAll(1 + 2.4 * u * u * u + 1.4 * u * u)
+      }
+      const q = d.body.rotationQuaternion!
+      const upY = 1 - 2 * (q.x * q.x + q.z * q.z)
+      const tilt = Math.acos(Math.max(-1, Math.min(1, upY)))
+      if (phase === 'run' && !d.fallen && tilt > FALL_TILT) {
+        d.fallen = true
+        chain++
+        lastFall = now
+        lastFallen = d
+        sfxClack(chain - 1)
+        events.onFall(chain)
+        tmpV.copyFrom(d.body.position)
+        tmpV.y += 0.4
+        burst(tmpV, 3, 1)
+        // Quân đứng gần quân vừa đổ mở to mắt ngạc nhiên.
+        for (const o of dominoes) if (!o.fallen && Math.hypot(o.x - d.x, o.z - d.z) < SPACING * 1.8) o.surprisedUntil = now + 1400
+        focus.x += (d.body.position.x - focus.x) * 0.5
+        focus.z += (d.body.position.z - focus.z) * 0.5
+      }
+      let expr: Expr = 'smile'
+      if (d.fallen && d.agg) {
+        d.agg.body.getLinearVelocityToRef(lin)
+        d.agg.body.getAngularVelocityToRef(ang)
+        const still = lin.lengthSquared() < 0.04 && ang.lengthSquared() < 0.2
+        if (!still) moving = true
+        expr = tilt > 1.1 && still ? 'happy' : 'surprised'
+      } else if (tilt > 0.12 || d.surprisedUntil > now) {
+        expr = 'surprised'
+      } else {
+        if (now > d.blinkAt) {
+          d.blinkUntil = now + 140
+          d.blinkAt = now + 2500 + Math.random() * 4500
+        }
+        if (now < d.blinkUntil) expr = 'blink'
+      }
+      setExpr(d, expr)
+    }
+
+    if (phase === 'run') {
+      const quiet = now - lastFall
+      if ((quiet > QUIET_MS && !moving) || quiet > 4000 || now - runStart > 90000) {
+        phase = 'done'
+        events.onRunEnd(chain, dominoes.length)
+      }
+    }
+
+    // Hạt kẹo.
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i]
+      s.life -= dt
+      if (s.life <= 0) {
+        s.mesh.dispose()
+        sparks.splice(i, 1)
+        continue
+      }
+      s.v.y -= 9 * dt
+      s.mesh.position.addInPlace(s.v.scale(dt))
+      s.mesh.scaling.setAll(Math.min(1, (s.life / s.max) * 1.6))
+    }
+
+    // Mũi tên chỉ quân cần chạm.
+    const showHint = phase === 'build' && enabled && !stroke && hint && !hint.fallen && dominoes.includes(hint)
+    arrow.setEnabled(!!showHint)
+    if (showHint && hint) {
+      arrow.position.set(hint.body.position.x, H + 0.6 + Math.abs(Math.sin(t * 4)) * 0.3, hint.body.position.z)
+    }
+
+    // Mây trôi.
+    clouds.forEach((c, i) => {
+      c.position.x += dt * (0.5 + i * 0.15)
+      if (c.position.x > 80) c.position.x = -80
+    })
+
+    // Camera: lúc đổ thì lại gần chỗ đang đổ; còn lại nhìn cả thảm.
+    const home = homeView()
+    const wantTarget = phase === 'run' ? focus : home.target
+    const wantDist = phase === 'run' ? Math.min(home.dist, Math.max(8, home.dist * 0.55)) : home.dist
+    const k = 1 - Math.exp(-dt * (phase === 'run' ? 2.4 : 1.6))
+    Vector3.LerpToRef(camTarget, wantTarget, k, camTarget)
+    camDist += (wantDist - camDist) * k
+    placeCamera()
+  })
+
+  // Đợi shader sẵn sàng, nhưng không quá READY_TIMEOUT_MS.
+  await Promise.race([scene.whenReadyAsync().catch(() => {}), new Promise((r) => window.setTimeout(r, READY_TIMEOUT_MS))])
+  engine.runRenderLoop(() => scene.render())
+  const onResize = () => engine.resize()
+  window.addEventListener('resize', onResize)
+
+  const removeAll = () => {
+    dominoes.forEach((d) => {
+      d.agg?.dispose()
+      d.faces.forEach((f) => f.dispose())
+      d.body.dispose()
+    })
+    dominoes = []
+  }
+
+  return {
+    rebuild: () => {
+      const now = performance.now()
+      for (const d of dominoes) {
+        d.agg?.dispose()
+        d.agg = makeBody(d.body, d.x, d.z, d.yaw, 0)
+        d.fallen = false
+        d.surprisedUntil = 0
+        d.blinkAt = now + 800 + Math.random() * 3000
+        setExpr(d, 'smile')
+      }
+      hint = lastPushed && dominoes.includes(lastPushed) ? lastPushed : null
+      chain = 0
+      phase = 'build'
+      events.onCount(dominoes.length)
+    },
+    clear: () => {
+      removeAll()
+      hint = null
+      lastPushed = null
+      colorCounter = 0
+      chain = 0
+      phase = 'build'
+      events.onCount(0)
+    },
+    setEnabled: (on: boolean) => {
+      enabled = on
+    },
+    setInsets: (top: number, bottom: number) => {
+      insets = { top, bottom }
+    },
+    celebrate: () => {
+      const at = lastFallen ? lastFallen.body.position.clone() : new Vector3(0, 0, 0)
+      at.y += 0.5
+      burst(at, 40, 1.6)
+    },
+    destroy: () => {
+      window.removeEventListener('resize', onResize)
+      canvas.removeEventListener('pointerdown', onDown)
+      canvas.removeEventListener('pointermove', onMove)
+      canvas.removeEventListener('pointerup', onUp)
+      canvas.removeEventListener('pointercancel', onCancel)
+      engine.stopRenderLoop()
+      scene.dispose()
+      engine.dispose()
+    },
+  }
+}

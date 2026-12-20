@@ -86,6 +86,10 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     vi: 'Bé là bạn khối số nhỏ chạy qua đồi cỏ 3D, cứu các viên khối bị nhốt trong bong bóng và ghép lại để lớn dần từ Một tới Mười: chạm để nhảy, chạm bạn khối để bám lên bậc hay nằm làm cầu qua hố, học đếm và so sánh độ dài.',
     en: 'Play a little number block running across 3D hills: rescue the blocks trapped in bubbles and join them to grow from One to Ten. Tap to jump, tap your buddy to climb steps or lie down as a bridge, and learn counting and comparing lengths.',
   },
+  domino: {
+    vi: 'Bé kéo ngón tay vẽ đường trên thảm cỏ 3D, những quân domino mặt cười mọc theo nét vẽ; chạm một quân để cả dãy đổ liên tiếp, mỗi quân kêu một nốt nhạc, đếm số quân đổ và phá kỷ lục của mình.',
+    en: 'Draw a path with your finger on a 3D grass mat and smiling dominoes pop up along it; tap one to topple the whole line, each domino plays a note, count how many fell and beat your record.',
+  },
   blocks: {
     vi: 'Bé xếp bảy viên gạch hình chữ I, O, T, S, Z, J, L đang rơi trên bảng 3D: chạm vào viên gạch rồi kéo sang trái phải, chạm nhanh để xoay, vuốt xuống để thả, xếp đầy hàng ngang để hàng biến mất, phá kỷ lục của mình.',
     en: 'Stack the seven falling I, O, T, S, Z, J and L blocks on a 3D board: touch a block and drag it, tap to turn, swipe down to drop, fill rows to clear them and beat your record.',

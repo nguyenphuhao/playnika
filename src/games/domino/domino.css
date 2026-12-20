@@ -1,0 +1,234 @@
+/* Trò "Đổ domino": cảnh phủ kín màn hình (khung .game-screen.immersive), thảm cỏ gần đầy màn hình. Không có thẻ chữ
+   hướng dẫn hay thanh sao. Thẻ số quân, kỷ lục, nút Xếp mới và thẻ kết quả dùng kính mờ (.glass trong
+   src/games/shared/glass.css, theo AGENTS.md); chỗ trống giữa các thẻ không chặn ngón tay. */
+.dm-game {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* Trời chuyển màu phía sau canvas trong suốt. */
+  background: linear-gradient(180deg, #5fbcff 0%, #a9ddff 45%, #e8f8ff 100%);
+}
+
+.dm-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Kéo ngón tay để vẽ đường domino, không cuộn trang. */
+  touch-action: none;
+  outline: none;
+}
+
+.dm-icon {
+  display: block;
+  width: 1em;
+  height: 1em;
+}
+
+/* ---------- Thẻ số quân và kỷ lục: dưới thanh trên ---------- */
+.dm-hud {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--imm-pad-top, max(14px, env(safe-area-inset-top))) + var(--imm-btn, 64px) + 6px);
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.dm-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dm-chip-icon {
+  font-size: 1.4rem;
+}
+
+.dm-chip b {
+  display: inline-block;
+  min-width: 1.3em;
+  text-align: center;
+  font-weight: 800;
+}
+
+.dm-chip b.pop {
+  animation: dm-pop 0.3s ease;
+}
+
+@keyframes dm-pop {
+  40% {
+    transform: scale(1.45);
+  }
+}
+
+/* ---------- Gợi ý vẽ: bàn tay nhỏ đi theo một đường cong trên thảm ---------- */
+.dm-draw-hint {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 55%;
+  width: min(300px, 70vw);
+  aspect-ratio: 300 / 160;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.dm-draw-path {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.dm-draw-path path {
+  fill: none;
+  stroke: rgb(255 255 255 / 85%);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-dasharray: 2 16;
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 30%));
+}
+
+.dm-draw-hand {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 2.6rem;
+  line-height: 1;
+  /* Đầu ngón tay (giữa mép trên của hình) nằm trên đường cong. */
+  translate: -50% -8%;
+  offset-path: path('M20 120 C 80 20, 140 20, 160 80 S 250 150, 280 40');
+  offset-rotate: 0deg;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 35%));
+  animation: dm-hand 3.2s ease-in-out infinite;
+}
+
+@keyframes dm-hand {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  80% {
+    offset-distance: 100%;
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+/* ---------- Nút ở dưới ---------- */
+.dm-bar {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-start;
+  min-height: 64px;
+  padding: 0 max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+
+.dm-btn {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  font-size: 1.8rem;
+  pointer-events: auto;
+}
+
+.dm-btn:active {
+  transform: scale(0.94);
+}
+
+/* ---------- Thẻ kết quả ---------- */
+.dm-result {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(340px, calc(100% - 48px));
+  padding: 22px 22px 20px;
+  border-radius: 26px;
+  text-align: center;
+  animation: dm-in 0.35s ease-out;
+}
+
+.dm-result-title {
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+.dm-result-score {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.dm-result-best {
+  font-size: 0.95rem;
+  opacity: 0.9;
+}
+
+.dm-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.dm-action {
+  min-height: 52px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 45%);
+  background: rgb(255 255 255 / 18%);
+  color: #fff;
+  font-size: 1.1rem;
+  font-weight: 800;
+  text-shadow: var(--glass-text-shadow);
+}
+
+.dm-action.primary {
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow);
+}
+
+@keyframes dm-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -40%) scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dm-chip b.pop,
+  .dm-result,
+  .dm-draw-hand {
+    animation: none;
+  }
+}
